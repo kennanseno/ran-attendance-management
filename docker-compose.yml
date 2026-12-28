@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: guildledger
+      POSTGRES_USER: guildledger
+      POSTGRES_PASSWORD: guildledger
+    ports:
+      - "5433:5432"
+    volumes:
+      - guildledger_postgres:/var/lib/postgresql/data
+
+volumes:
+  guildledger_postgres:

@@ -1,0 +1,407 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { PaginationControls } from "@/components/pagination-controls";
+import { ServerPaginationControls } from "@/components/server-pagination-controls";
+import { getPageHref, type PaginationSearchParams } from "@/lib/pagination";
+import { formatDateTimeInTimeZone } from "@/lib/timezone";
+
+const PAGE_SIZE = 10;
+
+type PaymentHistoryEntry = {
+  id: string;
+  amount: number;
+  createdAt: string;
+};
+
+export type MemberRow = {
+  id: string;
+  display_name: string;
+  guild_role_id: string | null;
+  status: "active" | "inactive";
+  totalSalaryPayable: number;
+};
+
+export type RoleOption = { id: string; name: string };
+
+type PaymentHistoryPage = {
+  totalCount: number;
+  totalPaid: number;
+  payments: PaymentHistoryEntry[];
+};
+
+type PaymentHistoryRpcPage = {
+  totalCount: number;
+  totalPaid: number;
+  payments: Array<{ id: string; amount: number; created_at: string }>;
+};
+
+function isPaymentHistoryPage(data: unknown): data is PaymentHistoryRpcPage {
+  if (!data || typeof data !== "object") return false;
+  const page = data as Record<string, unknown>;
+  return Number.isInteger(page.totalCount)
+    && typeof page.totalPaid === "number"
+    && Array.isArray(page.payments)
+    && page.payments.every((payment: unknown) =>
+      typeof payment === "object"
+      && payment !== null
+      && typeof (payment as Record<string, unknown>).id === "string"
+      && typeof (payment as Record<string, unknown>).amount === "number"
+      && typeof (payment as Record<string, unknown>).created_at === "string");
+}
+
+function PaymentHistory({ memberId, timezone }: {
+  memberId: string;
+  timezone: string;
+}) {
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<{
+    key: string;
+    history?: PaymentHistoryPage;
+    error?: string;
+  } | null>(null);
+  const requestKey = `${memberId}:${page}`;
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadHistory() {
+      try {
+        const supabase = createClient();
+        const { data, error: historyError } = await supabase.rpc("get_member_salary_payment_history_page", {
+          target_member_id: memberId,
+          page_number: page,
+          page_size: PAGE_SIZE,
+        });
+
+        if (!active) return;
+        if (historyError) {
+          setResult({ key: requestKey, error: `Unable to load payment history: ${historyError.message}` });
+        } else if (!isPaymentHistoryPage(data)) {
+          setResult({ key: requestKey, error: "Unable to load payment history: the server returned an invalid page." });
+        } else {
+          setResult({
+            key: requestKey,
+            history: {
+              totalCount: data.totalCount,
+              totalPaid: data.totalPaid,
+              payments: data.payments.map((payment) => ({
+                id: payment.id,
+                amount: payment.amount,
+                createdAt: payment.created_at,
+              })),
+            },
+          });
+        }
+      } catch (error) {
+        if (active) {
+          const message = error instanceof Error ? error.message : "Unexpected error";
+          setResult({ key: requestKey, error: `Unable to load payment history: ${message}` });
+        }
+      }
+    }
+
+    void loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [memberId, page, requestKey]);
+
+  const currentResult = result?.key === requestKey ? result : null;
+  const history = currentResult?.history ?? { totalCount: 0, totalPaid: 0, payments: [] };
+
+  return (
+    <section className="mt-6 border-t border-white/[0.08] pt-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Payment history</h3>
+        <p className="text-xs text-[#91a1bc]">Total paid: <span className="font-semibold text-emerald-300">{history.totalPaid.toLocaleString()} gold</span></p>
+      </div>
+      {currentResult?.error
+      ? <p className="mt-3 text-sm text-red-300" role="status">{currentResult.error}</p>
+      : !currentResult
+          ? <p className="mt-3 text-sm text-[#8190a9]">Loading payment history…</p>
+          : history.totalCount > 0
+        ? <ul className="mt-3 max-h-40 space-y-2 overflow-y-auto">
+          {history.payments.map((payment) => (
+            <li key={payment.id} className="flex justify-between gap-4 text-sm">
+              <time className="text-[#91a1bc]">{formatDateTimeInTimeZone(new Date(payment.createdAt), timezone)}</time>
+              <span className="shrink-0 text-[#b9c6da]">{payment.amount.toLocaleString()} gold</span>
+            </li>
+          ))}
+        </ul>
+          : <p className="mt-3 text-sm text-[#8190a9]">No payments have been recorded for this member.</p>}
+      <PaginationControls page={page} pageSize={PAGE_SIZE} totalItems={history.totalCount} onPageChange={setPage} />
+    </section>
+  );
+}
+
+export function MembersTable({
+  guildId,
+  timezone,
+  members,
+  roles,
+  page,
+  totalMembers,
+  searchName,
+  roleFilter,
+  statusFilter,
+  salarySort,
+  searchParams,
+  canManage,
+}: {
+  guildId: string;
+  timezone: string;
+  members: MemberRow[];
+  roles: RoleOption[];
+  page: number;
+  totalMembers: number;
+  searchName: string;
+  roleFilter: string;
+  statusFilter: "all" | MemberRow["status"];
+  salarySort: "descending" | "ascending" | null;
+  searchParams: PaginationSearchParams;
+  canManage: boolean;
+}) {
+  const router = useRouter();
+  const filtersForm = useRef<HTMLFormElement>(null);
+  const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [selected, setSelected] = useState<MemberRow | null>(null);
+  const [roleId, setRoleId] = useState("");
+  const [status, setStatus] = useState<MemberRow["status"]>("active");
+  const [feedback, setFeedback] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [paymentMember, setPaymentMember] = useState<MemberRow | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentFeedback, setPaymentFeedback] = useState("");
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  useEffect(() => () => {
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
+  }, []);
+
+  useEffect(() => {
+    function syncFiltersFromUrl() {
+      if (searchDebounce.current) clearTimeout(searchDebounce.current);
+      const form = filtersForm.current;
+      if (!form) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const searchInput = form.elements.namedItem("search");
+      const roleSelect = form.elements.namedItem("role");
+      const statusSelect = form.elements.namedItem("status");
+
+      if (searchInput instanceof HTMLInputElement) {
+        searchInput.value = (params.get("search") ?? "").slice(0, 80);
+      }
+      if (roleSelect instanceof HTMLSelectElement) {
+        roleSelect.value = params.get("role") ?? "";
+      }
+      if (statusSelect instanceof HTMLSelectElement) {
+        statusSelect.value = params.get("status") ?? "active";
+      }
+    }
+
+    window.addEventListener("popstate", syncFiltersFromUrl);
+    return () => window.removeEventListener("popstate", syncFiltersFromUrl);
+  }, []);
+
+  function applyFilters(form: HTMLFormElement, replace: boolean) {
+    const formData = new FormData(form);
+    const query = new URLSearchParams();
+    const search = String(formData.get("search") ?? "").trim();
+    const role = String(formData.get("role") ?? "");
+    const memberStatus = String(formData.get("status") ?? "active");
+    const sort = new URLSearchParams(window.location.search).get("sort")
+      ?? String(formData.get("sort") ?? "");
+
+    if (search) query.set("search", search);
+    if (role) query.set("role", role);
+    query.set("status", memberStatus);
+    if (sort) query.set("sort", sort);
+
+    const queryString = query.toString();
+    const href = queryString ? `/dashboard/members?${queryString}` : "/dashboard/members";
+    if (replace) {
+      router.replace(href, { scroll: false });
+    } else {
+      router.push(href, { scroll: false });
+    }
+  }
+
+  function handleFilterChange(event: ChangeEvent<HTMLFormElement>) {
+    const form = event.currentTarget;
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
+
+    if (event.target instanceof HTMLInputElement) {
+      searchDebounce.current = setTimeout(() => applyFilters(form, true), 350);
+      return;
+    }
+
+    applyFilters(form, false);
+  }
+
+  function handleFilterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
+    applyFilters(event.currentTarget, false);
+  }
+
+  function openMember(member: MemberRow) {
+    setSelected(member);
+    setRoleId(member.guild_role_id ?? "");
+    setStatus(member.status);
+    setFeedback("");
+  }
+
+  async function saveMember() {
+    if (!selected || !canManage) return;
+    setSaving(true);
+    setFeedback("");
+
+    const supabase = createClient();
+    const after = { guild_role_id: roleId || null, status };
+
+    const { error } = await supabase
+      .from("members")
+      .update(after)
+      .eq("id", selected.id)
+      .eq("guild_id", guildId);
+
+    if (error) {
+      setFeedback(error.message);
+      setSaving(false);
+      return;
+    }
+
+    setSelected(null);
+    setSaving(false);
+    router.refresh();
+  }
+
+  async function savePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!paymentMember || !canManage) return;
+
+    const amount = Number(paymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > paymentMember.totalSalaryPayable) {
+      setPaymentFeedback("Enter an amount greater than zero and no more than the remaining salary payable.");
+      return;
+    }
+
+    setSavingPayment(true);
+    setPaymentFeedback("");
+    const supabase = createClient();
+    const { data: remainingAmount, error } = await supabase.rpc("record_member_salary_payment", {
+      target_member_id: paymentMember.id,
+      payment_amount: amount,
+    });
+
+    if (error) {
+      setPaymentFeedback(error.message);
+      setSavingPayment(false);
+      return;
+    }
+
+    const remaining = Number(remainingAmount);
+    if (!Number.isFinite(remaining)) {
+      setPaymentFeedback("Payment was recorded, but the updated payable total could not be read. Refresh the page to see the balance.");
+      setSavingPayment(false);
+      return;
+    }
+
+    router.refresh();
+    setPaymentMember(null);
+    setPaymentAmount("");
+    setSavingPayment(false);
+  }
+
+  return (
+    <>
+      <section className="app-panel overflow-x-auto">
+        <form
+          ref={filtersForm}
+          action="/dashboard/members"
+          onChange={handleFilterChange}
+          onSubmit={handleFilterSubmit}
+          className="grid gap-3 border-b border-white/[0.07] p-4 sm:grid-cols-3"
+        >
+          <label className="text-xs text-[#91a1bc]">Search by name<input name="search" type="search" defaultValue={searchName} maxLength={80} placeholder="Enter a member name" className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white placeholder:text-[#687995]" /></label>
+          <label className="text-xs text-[#91a1bc]">Filter by role<select name="role" defaultValue={roleFilter} className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="">All roles</option><option value="none">No role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+          <label className="text-xs text-[#91a1bc]">Filter by status<select name="status" defaultValue={statusFilter} className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+          {salarySort && <input type="hidden" name="sort" value={salarySort} />}
+        </form>
+        <table className="w-full min-w-[800px] border-collapse text-left text-sm">
+          <thead className="bg-white/[0.025] text-[#91a1bc]">
+            <tr><th title="The member's displayed guild name." className="px-4 py-3 font-medium">Name</th><th title="The role assigned to this member." className="px-4 py-3 font-medium">Role</th><th title="Whether the member is active or inactive." className="px-4 py-3 font-medium">Status</th><th aria-sort={salarySort === null ? "none" : salarySort === "ascending" ? "ascending" : "descending"} className="px-4 py-3 text-right font-medium"><a href={getPageHref("/dashboard/members", { ...searchParams, sort: salarySort === "descending" ? "ascending" : "descending" }, 1)} title="Sort members by remaining salary payable." className="inline-flex items-center justify-end gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300">Total salary payable (gold){salarySort === "ascending" ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} className={salarySort === null ? "opacity-40" : ""} aria-hidden="true" />}</a></th>{canManage && <th title="Record a payment toward this member's outstanding salary." className="px-4 py-3 text-right font-medium">Action</th>}</tr>
+          </thead>
+          <tbody>
+            {members.map((member) => (
+              <tr key={member.id} onClick={() => openMember(member)} className="cursor-pointer border-t border-white/[0.07] transition hover:bg-white/[0.035]">
+                <td className="px-4 py-3 font-medium">{member.display_name}</td>
+                <td className="px-4 py-3 text-[#b9c6da]">{roles.find((role) => role.id === member.guild_role_id)?.name ?? "—"}</td>
+                <td className="px-4 py-3 text-[#91a1bc]">{member.status === "active" ? "Active" : "Inactive"}</td>
+                <td className="px-4 py-3 text-right text-emerald-300">{member.totalSalaryPayable.toLocaleString()}</td>
+                {canManage && <td className="px-4 py-3 text-right" onClick={(event) => event.stopPropagation()}>
+                  {member.totalSalaryPayable > 0
+                    ? <button type="button" onClick={() => { setPaymentMember(member); setPaymentAmount(""); setPaymentFeedback(""); }} className="h-9 rounded-md border border-emerald-400/25 px-3 text-xs font-medium text-emerald-200 transition hover:bg-emerald-400/10">Record payment</button>
+                    : <span className="text-[#687995]">—</span>}
+                </td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {totalMembers === 0 && <p className="p-6 text-sm text-[#91a1bc]">{searchName || roleFilter || statusFilter !== "active" ? "No members match these search and filter options." : "No guild members yet."}</p>}
+        <ServerPaginationControls pathname="/dashboard/members" searchParams={searchParams} page={page} pageSize={PAGE_SIZE} totalItems={totalMembers} />
+      </section>
+
+      {selected && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
+          <div className="app-panel max-h-[90vh] w-full max-w-md overflow-y-auto p-5" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
+            <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+              <div><h2 id="member-modal-title" className="text-base font-semibold">{canManage ? "Edit member" : "Member details"}</h2><p className="mt-1 text-sm text-[#91a1bc]">{selected.display_name}</p></div>
+              <button type="button" aria-label="Close member dialog" onClick={() => setSelected(null)} className="grid size-9 place-items-center rounded-md border border-white/[0.12] text-[#91a1bc]"><X size={16} /></button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              {canManage
+                ? <>
+                  <label title="Assign a role that determines this member's salary, or choose No role." className="block text-sm text-[#91a1bc]">Role<select title="Assign a role that determines this member's salary, or choose No role." value={roleId} onChange={(event) => setRoleId(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="">No role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+                  <label title="Active members are available for attendance. Inactive members are kept for history." className="block text-sm text-[#91a1bc]">Status<select title="Active members are available for attendance. Inactive members are kept for history." value={status} onChange={(event) => setStatus(event.target.value as MemberRow["status"])} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+                </>
+                : <div className="space-y-3 text-sm"><p className="text-[#91a1bc]">Role: <span className="text-[#edf4ff]">{roles.find((role) => role.id === selected.guild_role_id)?.name ?? "—"}</span></p><p className="text-[#91a1bc]">Status: <span className="text-[#edf4ff]">{selected.status === "active" ? "Active" : "Inactive"}</span></p><p className="text-[#91a1bc]">Remaining salary payable: <span className="text-emerald-300">{selected.totalSalaryPayable.toLocaleString()} gold</span></p></div>}
+              {feedback && <p className="text-sm text-red-300" role="status">{feedback}</p>}
+            </div>
+
+            <PaymentHistory memberId={selected.id} timezone={timezone} />
+            <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setSelected(null)} className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da]">{canManage ? "Cancel" : "Close"}</button>{canManage && <button type="button" onClick={saveMember} disabled={saving} className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50">{saving ? "Saving..." : "Save"}</button>}</div>
+          </div>
+        </div>
+      )}
+
+      {canManage && paymentMember && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
+          <div className="app-panel max-h-[90vh] w-full max-w-md overflow-y-auto p-5" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
+            <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+              <div><h2 id="payment-modal-title" className="text-base font-semibold">Record salary payment</h2><p className="mt-1 text-sm text-[#91a1bc]">{paymentMember.display_name}</p></div>
+              <button type="button" aria-label="Close payment dialog" onClick={() => setPaymentMember(null)} className="grid size-9 place-items-center rounded-md border border-white/[0.12] text-[#91a1bc]"><X size={16} /></button>
+            </div>
+
+            <form onSubmit={savePayment}>
+              <div className="mt-5 space-y-4">
+                <p className="text-sm text-[#b9c6da]">Remaining salary payable: <span className="font-semibold text-emerald-300">{paymentMember.totalSalaryPayable.toLocaleString()} gold</span></p>
+                <label title="Enter how much you paid this member. It cannot exceed their remaining salary payable." className="block text-sm text-[#91a1bc]">Amount paid (gold)<input autoFocus required type="number" min="0.01" step="any" max={paymentMember.totalSalaryPayable} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label>
+                {paymentFeedback && <p className="text-sm text-red-300" role="status">{paymentFeedback}</p>}
+              </div>
+              <PaymentHistory memberId={paymentMember.id} timezone={timezone} />
+              <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setPaymentMember(null)} className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da]">Cancel</button><button type="submit" disabled={savingPayment} className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50">{savingPayment ? "Saving..." : "Save payment"}</button></div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
