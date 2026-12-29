@@ -2,20 +2,17 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GuildSettingsEditor } from "@/components/guild-settings-editor";
+import { getGuildContext } from "@/lib/guild-context";
 
 export const instant = false;
 
 export default async function GuildSettingsPage() {
   await connection();
   const supabase = await createClient();
-  const { data: membership } = await supabase
-    .from("guild_members")
-    .select("role, guild:guilds(id, name, timezone)")
-    .limit(1)
-    .maybeSingle();
+  const { membership, guilds } = await getGuildContext(supabase);
 
   if (!membership) redirect("/guilds/new");
-  const guild = Array.isArray(membership.guild) ? membership.guild[0] : membership.guild;
+  const guild = membership.guild;
 
   const [{ data: schedules }, { data: roles }] = await Promise.all([
     supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time, enabled").eq("guild_id", guild.id).order("day_of_week").order("start_time"),
@@ -33,6 +30,7 @@ export default async function GuildSettingsPage() {
   return (
     <GuildSettingsEditor
       guild={guild}
+      guilds={guilds}
       accessRole={membership.role}
       schedules={(schedules ?? []).map((schedule) => ({
         id: schedule.id,

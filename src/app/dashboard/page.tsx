@@ -7,6 +7,7 @@ import { UpcomingWarList } from "@/components/upcoming-war-list";
 import { addDaysToDate, formatDateInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import type { PaginationSearchParams } from "@/lib/pagination";
+import { getGuildContext } from "@/lib/guild-context";
 
 export const instant = false;
 
@@ -19,18 +20,12 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   const searchParams = await searchParamsPromise;
   const requestedSchedulePage = getPageNumber(searchParams.page);
   const supabase = await createClient();
-  const { data: membership, error: membershipError } = await supabase
-    .from("guild_members")
-    .select("guild:guilds(id, name, timezone)")
-    .limit(1)
-    .maybeSingle();
-
-  if (membershipError) throw new Error(`Unable to load guild membership: ${membershipError.message}`);
+  const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) {
     redirect("/guilds/new");
   }
 
-  const guild = Array.isArray(membership.guild) ? membership.guild[0] : membership.guild;
+  const guild = membership.guild;
 
   const [{ count: memberCount }, { data: sessions }, { data: schedules, count: scheduleCount, error: scheduleError }, { data: attendance }, { data: payments }] = await Promise.all([
     supabase.from("members").select("id", { count: "exact", head: true }).eq("guild_id", guild.id).eq("status", "active"),
@@ -87,7 +82,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   ];
 
   return (
-    <GuildShell guildName={guild.name} timezone={guild.timezone}>
+    <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-w-0 flex-1">
         <header className="border-b border-white/[0.08] bg-[#0a1630]/80 px-4 py-4 sm:px-6"><p className="text-lg font-semibold">Dashboard</p><p className="mt-1 text-xs text-[#91a1bc]">Welcome back, Guild Commander</p></header>
         <div className="p-4 sm:p-6">

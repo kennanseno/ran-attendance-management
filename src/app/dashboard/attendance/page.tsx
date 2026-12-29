@@ -4,6 +4,7 @@ import { AttendancePageCards } from "@/components/attendance-page-cards";
 import { createClient } from "@/lib/supabase/server";
 import { GuildShell } from "@/components/guild-shell";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
+import { getGuildContext } from "@/lib/guild-context";
 
 export const instant = false;
 
@@ -18,15 +19,9 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
   const searchParams = await searchParamsPromise;
   const requestedPage = getPageNumber(searchParams.page);
   const supabase = await createClient();
-  const { data: membership, error: membershipError } = await supabase
-    .from("guild_members")
-    .select("role, guild:guilds(id, timezone)")
-    .limit(1)
-    .maybeSingle();
-
-  if (membershipError) throw new Error(`Unable to load guild membership: ${membershipError.message}`);
+  const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) redirect("/guilds/new");
-  const guild = Array.isArray(membership.guild) ? membership.guild[0] : membership.guild;
+  const guild = membership.guild;
   const [{ data: schedules, error: schedulesError }, { data: sessions, count, error: sessionsError }] = await Promise.all([
     supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time").eq("guild_id", guild.id).eq("enabled", true).order("day_of_week").order("start_time"),
     supabase
@@ -45,7 +40,7 @@ export default async function AttendancePage({ searchParams: searchParamsPromise
   if (page !== requestedPage) redirect(getPageHref("/dashboard/attendance", searchParams, page));
 
   return (
-    <GuildShell>
+    <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
     <main className="page-enter min-h-screen p-4 text-[#edf4ff] sm:p-6">
       <div className="mx-auto max-w-5xl">
         <header className="mb-5"><p className="text-lg font-semibold">Attendance</p><p className="mt-1 text-sm text-[#91a1bc]">Create and review guild war attendance sessions</p></header>

@@ -4,6 +4,7 @@ import { GuildShell, type GuildAccessRole } from "@/components/guild-shell";
 import { GuildRolesManager, type GuildInvitation, type GuildUser } from "@/components/guild-roles-manager";
 import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber, type PaginationSearchParams } from "@/lib/pagination";
+import { getGuildContext } from "@/lib/guild-context";
 
 export const instant = false;
 
@@ -19,16 +20,10 @@ export default async function GuildRolesPage({ searchParams: searchParamsPromise
   const requestedUsersPage = getPageNumber(searchParams[USERS_PAGE_PARAM]);
   const requestedInvitationsPage = getPageNumber(searchParams[INVITATIONS_PAGE_PARAM]);
   const supabase = await createClient();
-  const { data: membership, error: membershipError } = await supabase
-    .from("guild_members")
-    .select("role, guild:guilds(id, name, timezone)")
-    .limit(1)
-    .maybeSingle();
-
-  if (membershipError) throw new Error(`Unable to load guild membership: ${membershipError.message}`);
+  const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) redirect("/guilds/new");
 
-  const guild = Array.isArray(membership.guild) ? membership.guild[0] : membership.guild;
+  const guild = membership.guild;
   const accessRole = membership.role as GuildAccessRole;
   const canManage = accessRole !== "read_only";
   const [{ data: guildMembers, count: usersCount, error: guildMembersError }, invitationsResult] = await Promise.all([
@@ -82,7 +77,7 @@ export default async function GuildRolesPage({ searchParams: searchParamsPromise
   });
 
   return (
-    <GuildShell guildName={guild.name} timezone={guild.timezone}>
+    <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-h-screen p-4 text-[#edf4ff] sm:p-6">
         <div className="mx-auto max-w-5xl">
           <header className="mb-5">

@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { GuildShell, type GuildAccessRole } from "@/components/guild-shell";
 import { PaginationControls } from "@/components/pagination-controls";
+import type { AvailableGuild } from "@/lib/guild-context";
 
 const PAGE_SIZE = 10;
 
@@ -22,8 +23,9 @@ export type EditableRole = {
   salaries: Array<{ war_type: "CW" | "TW"; win_amount: number; lose_amount: number }>;
 };
 
-export function GuildSettingsEditor({ guild, schedules: initialSchedules, roles: initialRoles, accessRole }: {
+export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules, roles: initialRoles, accessRole }: {
   guild: { id: string; name: string; timezone: string };
+  guilds: AvailableGuild[];
   schedules: EditableSchedule[];
   roles: EditableRole[];
   accessRole: GuildAccessRole;
@@ -179,7 +181,7 @@ export function GuildSettingsEditor({ guild, schedules: initialSchedules, roles:
 
   if (!canManage) {
     return (
-      <GuildShell guildName={guild.name} timezone={guild.timezone}>
+      <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
         <main className="page-enter min-h-screen p-4 text-[#edf4ff] sm:p-6">
           <div className="mx-auto max-w-6xl">
             <header className="mb-5"><p className="text-lg font-semibold">Guild Settings</p><p className="mt-1 text-sm text-[#91a1bc]">View timezone, war schedules, roles, and salaries</p></header>
@@ -195,7 +197,7 @@ export function GuildSettingsEditor({ guild, schedules: initialSchedules, roles:
   }
 
   return (
-    <GuildShell guildName={name} timezone={timezone} dirty={isDirty}>
+    <GuildShell guildName={name} timezone={timezone} dirty={isDirty} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-h-screen p-4 pb-28 text-[#edf4ff] sm:p-6">
         <div className="mx-auto max-w-6xl">
           <header className="mb-5"><p className="text-lg font-semibold">Guild Settings</p><p className="mt-1 text-sm text-[#91a1bc]">Timezone, war schedules, roles, and salaries</p></header>

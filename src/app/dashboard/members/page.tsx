@@ -4,6 +4,7 @@ import { GuildShell } from "@/components/guild-shell";
 import { MembersTable } from "@/components/members-table";
 import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
+import { getGuildContext } from "@/lib/guild-context";
 
 export const instant = false;
 
@@ -44,17 +45,9 @@ export default async function MembersPage({ searchParams: searchParamsPromise }:
   await connection();
   const searchParams = await searchParamsPromise;
   const supabase = await createClient();
-  const { data: membership, error: membershipError } = await supabase
-    .from("guild_members")
-    .select("role, guild:guilds(id, name, timezone)")
-    .limit(1)
-    .maybeSingle();
-
-  if (membershipError) {
-    throw new Error(`Unable to load guild membership: ${membershipError.message}`);
-  }
+  const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) redirect("/guilds/new");
-  const guild = Array.isArray(membership.guild) ? membership.guild[0] : membership.guild;
+  const guild = membership.guild;
 
   const searchName = (firstValue(searchParams.search) ?? "").trim().slice(0, 80);
   const rawRoleFilter = firstValue(searchParams.role) ?? "";
@@ -115,7 +108,7 @@ export default async function MembersPage({ searchParams: searchParamsPromise }:
   }));
 
   return (
-    <GuildShell guildName={guild.name} timezone={guild.timezone}>
+    <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-h-screen p-4 text-[#edf4ff] sm:p-6">
         <div className="mx-auto max-w-6xl">
           <header className="mb-5"><p className="text-lg font-semibold">Members</p><p className="mt-1 text-sm text-[#91a1bc]">Guild roster and assigned roles</p></header>

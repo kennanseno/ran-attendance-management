@@ -58,6 +58,7 @@ Discord OAuth setup:
 - Member list search and role/status filters apply automatically; member, war, attendance, upcoming schedule, payment history, role-user, invitation, and log lists are paginated
 - Owner, admin, and read-only guild membership
 - Owner/admins can create seven-day invitation links for admins or read-only users from Guild Roles; invitations can be cancelled before acceptance
+- Users who belong to multiple guilds can switch the active guild from the navigation menu
 - Admins can manage guild records and settings; read-only users can view guild data but cannot create or change guild records
 - Guild members can review append-only administrative change logs from the Logs page
 - Discord-only account authentication
