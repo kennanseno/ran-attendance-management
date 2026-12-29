@@ -69,7 +69,7 @@ export function AttendancePageCards(props: AttendancePageCardsProps) {
               {saveSummary.existing_session ? "Existing session updated" : "Attendance session recorded"}
             </h2>
             <p className="mt-2 text-sm leading-5 text-[#91a1bc]">
-              Counts are attendance records, not new player names. Existing records count as changed when their attendance, role, or saved Gold changes.
+              Counts are attendance records, not new player names. Existing records keep their saved Gold; changed records only reflect attendance or role updates.
             </p>
             <div className="mt-4 grid grid-cols-3 gap-2">
               <div className="rounded-md border border-white/[0.07] p-3">
@@ -77,12 +77,12 @@ export function AttendancePageCards(props: AttendancePageCardsProps) {
                 <p title="Attendance records created by this import." className="mt-1 text-xs text-[#91a1bc]">New records</p>
               </div>
               <div className="rounded-md border border-white/[0.07] p-3">
-                <p title="Existing attendance records changed because attendance, role, or saved Gold differed." className="text-xl font-semibold">{saveSummary.updated_count}</p>
-                <p title="Existing records changed because attendance, role, or saved Gold differed." className="mt-1 text-xs text-[#91a1bc]">Changed records</p>
+                <p title="Existing attendance records changed because attendance or role differed." className="text-xl font-semibold">{saveSummary.updated_count}</p>
+                <p title="Existing records changed because attendance or role differed." className="mt-1 text-xs text-[#91a1bc]">Changed records</p>
               </div>
               <div className="rounded-md border border-white/[0.07] p-3">
-                <p title="Existing attendance records that already matched the imported attendance, role, and saved Gold." className="text-xl font-semibold">{saveSummary.skipped_count}</p>
-                <p title="Existing attendance records that already matched the imported attendance, role, and saved Gold." className="mt-1 text-xs text-[#91a1bc]">Unchanged records</p>
+                <p title="Existing attendance records that already matched the imported attendance and role." className="text-xl font-semibold">{saveSummary.skipped_count}</p>
+                <p title="Existing attendance records that already matched the imported attendance and role." className="mt-1 text-xs text-[#91a1bc]">Unchanged records</p>
               </div>
             </div>
             <div className="mt-5 flex justify-end">

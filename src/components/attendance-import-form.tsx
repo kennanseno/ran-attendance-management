@@ -198,6 +198,10 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions }:
 
   function salaryForEntry(entry: Entry) {
     if (entry.status === "absent" || entry.status === "excused") return 0;
+    const savedSalary = entry.memberId
+      ? selectedSession?.attendance_records.find((record) => record.member_id === entry.memberId)?.salary_snapshot
+      : undefined;
+    if (savedSalary !== undefined) return Number(savedSalary);
     if (!entry.roleId) return 0;
     const roleMatch = roleSalariesForEntry(entry.roleId);
     return roleMatch;
@@ -260,7 +264,7 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions }:
           })}
         </div>
         <PaginationControls page={currentReviewPage} pageSize={REVIEW_PAGE_SIZE} totalItems={entries.length} onPageChange={setReviewPage} />
-        <div className="mt-4 rounded-md border border-white/[0.07] p-3"><p title="Estimated total Gold for the listed attendees, based on their current roles and the selected war result." className="text-xs text-[#91a1bc]">Estimated payroll</p><p className="mt-2 text-lg font-semibold text-emerald-300">{payrollPreview.toLocaleString()} gold</p></div>
+        <div className="mt-4 rounded-md border border-white/[0.07] p-3"><p title="Existing attendance keeps its saved Gold snapshot; new attendance uses the applicable role salary." className="text-xs text-[#91a1bc]">Estimated payroll</p><p className="mt-2 text-lg font-semibold text-emerald-300">{payrollPreview.toLocaleString()} gold</p>{selectedSession && <p className="mt-1 text-[11px] text-[#8190a9]">Existing attendance keeps its saved Gold; new records use the applicable role salary.</p>}</div>
         {absentMembers.length > 0 && <div className="mt-3 rounded-md border border-amber-400/20 bg-amber-400/[0.04] p-3"><p title="Active members not listed as attending. They will be saved with absent status." className="mb-2 text-xs font-medium text-amber-300">Absent roster preview</p><p className="text-xs leading-6 text-[#b9c6da]">{absentMembers.map((member) => member.display_name).join(", ")}</p></div>}
         {status && <p className="mt-4 text-sm text-sky-300" role="status">{status}</p>}
         {(!selectedScheduleId || unresolvedCount > 0 || entries.length === 0) && <p className="mt-4 text-xs text-amber-300">{!selectedScheduleId ? "Choose a current or last-week schedule." : entries.length === 0 ? "Enter and review player names." : `Resolve ${unresolvedCount} unresolved name${unresolvedCount === 1 ? "" : "s"}.`}</p>}

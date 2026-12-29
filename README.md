@@ -53,7 +53,7 @@ Discord OAuth setup:
 
 - Guild and app-wide timezone settings
 - Recurring war schedules and CW/TW war sessions with start and end times
-- Attendance records with saved role and salary snapshots
+- Attendance records with saved role and salary snapshots; re-importing a session preserves saved salary amounts while allowing attendance and role details to be updated
 - Guild roles, role-based CW/TW win/loss salaries, and member salary payments
 - Member list search and role/status filters apply automatically; member, war, attendance, upcoming schedule, payment history, role-user, invitation, and log lists are paginated
 - Owner, admin, and read-only guild membership
