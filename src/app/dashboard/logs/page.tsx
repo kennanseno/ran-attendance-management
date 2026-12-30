@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { GuildShell } from "@/components/guild-shell";
 import { ServerPaginationControls } from "@/components/server-pagination-controls";
+import { SnapshotRefreshControl } from "@/components/snapshot-refresh-control";
 import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import { formatDateTimeInTimeZone } from "@/lib/timezone";
@@ -177,6 +178,7 @@ export default async function LogsPage({ searchParams: searchParamsPromise }: {
     : { data: [], error: null };
 
   if (profilesError) throw new Error(`Unable to load log actor names: ${profilesError.message}`);
+  const dataAsOf = formatDateTimeInTimeZone(new Date(), guild.timezone);
   const actorsById = new Map((profiles ?? []).map((profile) => [
     profile.id,
     profile.display_name || profile.discord_id || `Discord user ${profile.id.slice(0, 8)}`,
@@ -187,8 +189,13 @@ export default async function LogsPage({ searchParams: searchParamsPromise }: {
       <main className="page-enter min-h-screen p-4 text-[#edf4ff] sm:p-6">
         <div className="mx-auto max-w-6xl">
           <header className="mb-5">
-            <p className="text-lg font-semibold">Admin Activity Logs</p>
-            <p className="mt-1 text-sm text-[#91a1bc]">A trace of guild changes and administrative actions.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-lg font-semibold">Admin Activity Logs</p>
+                <p className="mt-1 text-sm text-[#91a1bc]">A trace of guild changes and administrative actions.</p>
+              </div>
+              <SnapshotRefreshControl asOf={dataAsOf} />
+            </div>
           </header>
 
           <section className="app-panel overflow-x-auto">

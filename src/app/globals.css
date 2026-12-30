@@ -20,6 +20,29 @@ html {
   background: var(--navy-950);
 }
 
+.loading-skeleton {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(154, 177, 218, 0.1);
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.loading-skeleton::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(142, 210, 231, 0.09) 48%, transparent 76%);
+  content: "";
+  transform: translateX(-100%);
+  animation: loading-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes loading-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 body {
   margin: 0;
   font-size: 16px;

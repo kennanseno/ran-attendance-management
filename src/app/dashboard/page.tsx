@@ -4,7 +4,8 @@ import { CalendarDays, CircleDollarSign, ShieldCheck, Swords, Users } from "luci
 import { createClient } from "@/lib/supabase/server";
 import { GuildShell } from "@/components/guild-shell";
 import { UpcomingWarList } from "@/components/upcoming-war-list";
-import { addDaysToDate, formatDateInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
+import { SnapshotRefreshControl } from "@/components/snapshot-refresh-control";
+import { addDaysToDate, formatDateInTimeZone, formatDateTimeInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import type { PaginationSearchParams } from "@/lib/pagination";
 import { getGuildContext } from "@/lib/guild-context";
@@ -34,6 +35,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
     supabase.from("attendance_records").select("session_id, member_id, status, salary_snapshot").eq("guild_id", guild.id),
     supabase.from("member_salary_payments").select("member_id, amount").eq("guild_id", guild.id),
   ]);
+  const dataAsOf = formatDateTimeInTimeZone(new Date(), guild.timezone);
 
   if (scheduleError) throw new Error(`Unable to load upcoming war schedules: ${scheduleError.message}`);
   const totalSchedules = scheduleCount ?? 0;
@@ -84,7 +86,10 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   return (
     <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-w-0 flex-1">
-        <header className="border-b border-white/[0.08] bg-[#0a1630]/80 px-4 py-4 sm:px-6"><p className="text-lg font-semibold">Dashboard</p><p className="mt-1 text-xs text-[#91a1bc]">Welcome back, Guild Commander</p></header>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0a1630]/80 px-4 py-4 sm:px-6">
+          <div><p className="text-lg font-semibold">Dashboard</p><p className="mt-1 text-xs text-[#91a1bc]">Welcome back, Guild Commander</p></div>
+          <SnapshotRefreshControl asOf={dataAsOf} />
+        </header>
         <div className="p-4 sm:p-6">
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {metrics.map(({ label, description, value, icon: Icon, color }) => <article key={label} className="app-panel metric-card min-h-28 p-4"><Icon size={17} className={color} /><p className="mt-5 text-2xl font-semibold">{value}</p><p title={description} className="mt-1 text-xs text-[#91a1bc]">{label}</p></article>)}

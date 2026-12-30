@@ -11,7 +11,7 @@ import { formatDateInTimeZone } from "@/lib/timezone";
 
 const PAGE_SIZE = 10;
 
-type AttendancePageCardsProps = AttendanceImportFormProps & {
+type AttendancePageCardsProps = Omit<AttendanceImportFormProps, "refreshVersion"> & {
   page: number;
   totalSessions: number;
   searchParams: PaginationSearchParams;
@@ -22,12 +22,14 @@ export function AttendancePageCards(props: AttendancePageCardsProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saveSummary, setSaveSummary] = useState<{ existing_session: boolean; added_count: number; updated_count: number; skipped_count: number } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
     function closeImportModal(event: Event) {
       setOpen(false);
       const detail = (event as CustomEvent<{ existing_session: boolean; added_count: number; updated_count: number; skipped_count: number }>).detail;
       setSaveSummary(detail);
+      setRefreshVersion((version) => version + 1);
       router.refresh();
     }
 
@@ -99,7 +101,7 @@ export function AttendancePageCards(props: AttendancePageCardsProps) {
               <div><h2 id="attendance-dialog-title" className="text-base font-semibold">New attendance session</h2><p className="mt-1 text-sm text-[#91a1bc]">Select a war, resolve names, and confirm the roster</p></div>
               <button type="button" aria-label="Close attendance dialog" onClick={() => setOpen(false)} className="grid size-9 place-items-center rounded-md border border-white/[0.12] text-[#91a1bc]"><X size={16} /></button>
             </div>
-            <AttendanceImportForm {...props} />
+            <AttendanceImportForm {...props} refreshVersion={refreshVersion} />
           </div>
         </div>,
         document.body,

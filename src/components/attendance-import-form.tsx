@@ -12,7 +12,7 @@ type Role = { id: string; name: string };
 type Salary = { guild_role_id: string; war_type: "CW" | "TW"; win_amount: number; lose_amount: number; effective_from: string; effective_to: string | null };
 export type Schedule = { id: string; war_type: "CW" | "TW"; day_of_week: number; start_time: string; end_time: string };
 export type HistorySession = { id: string; war_type: "CW" | "TW"; war_result: "win" | "lose" | null; status: string; starts_at: string; ends_at: string; attendance_records: Array<{ member_id: string; status: string; salary_snapshot: number; role_name_snapshot: string | null }> };
-export type AttendanceImportFormProps = { guildId: string; timezone: string; schedules: Schedule[]; sessions: HistorySession[] };
+export type AttendanceImportFormProps = { guildId: string; timezone: string; schedules: Schedule[]; sessions: HistorySession[]; refreshVersion: number };
 type Entry = { name: string; memberId?: string; roleId?: string; status: "present" | "late" | "absent" | "excused"; resolved?: boolean };
 
 function normalize(value: string) {
@@ -30,7 +30,7 @@ function editDistance(a: string, b: string) {
   return rows[a.length][b.length];
 }
 
-export function AttendanceImportForm({ guildId, timezone, schedules, sessions }: AttendanceImportFormProps) {
+export function AttendanceImportForm({ guildId, timezone, schedules, sessions, refreshVersion }: AttendanceImportFormProps) {
   const [rawNames, setRawNames] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -46,17 +46,22 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions }:
   const [reviewPage, setReviewPage] = useState(1);
 
   useEffect(() => {
+    let active = true;
     const supabase = createClient();
     Promise.all([
       supabase.from("members").select("id, display_name, guild_role_id").eq("guild_id", guildId).eq("status", "active"),
       supabase.from("guild_roles").select("id, name").eq("guild_id", guildId).is("deleted_at", null),
       supabase.from("role_salaries").select("guild_role_id, war_type, win_amount, lose_amount, effective_from, effective_to"),
     ]).then(([memberResult, roleResult, salaryResult]) => {
+      if (!active) return;
       setMembers(memberResult.data ?? []);
       setRoles(roleResult.data ?? []);
       setSalaries((salaryResult.data ?? []) as Salary[]);
     });
-  }, [guildId]);
+    return () => {
+      active = false;
+    };
+  }, [guildId, refreshVersion]);
 
   function prepare() {
     setStatus("");

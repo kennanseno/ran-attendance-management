@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import {
   CalendarDays,
   LayoutDashboard,
   ListChecks,
+  LoaderCircle,
   Menu,
   Settings,
   ShieldCheck,
@@ -38,11 +39,22 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [pendingGuildId, setPendingGuildId] = useState<string | null>(null);
   const [switchError, setSwitchError] = useState("");
   const [switchingGuild, setSwitchingGuild] = useState(false);
+  const [navigationTarget, setNavigationTarget] = useState<{ href: string; label: string } | null>(null);
+  const navigationLabel = navigationTarget
+    && (navigationTarget.href !== pathname || isPending)
+    ? navigationTarget.label
+    : "";
+
+  function navigate(href: string, label: string) {
+    setNavigationTarget({ href, label: `Loading ${label}` });
+    startTransition(() => router.push(href));
+  }
 
   async function switchGuild(guildId: string) {
     setSwitchError("");
@@ -61,20 +73,25 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       }
       setPendingGuildId(null);
       setOpen(false);
-      router.push("/dashboard");
+      const guildName = guilds.find((guild) => guild.id === guildId)?.name ?? "guild";
+      setNavigationTarget({ href: "/dashboard", label: `Switching to ${guildName}` });
+      startTransition(() => {
+        router.push("/dashboard");
+        router.refresh();
+      });
     } catch {
       setSwitchError("Unable to switch guild. Check your connection and try again.");
     }
     setSwitchingGuild(false);
   }
 
-  function requestNavigation(href: string) {
+  function requestNavigation(href: string, label: string) {
     setOpen(false);
     if (dirty) {
       setPendingHref(href);
       return;
     }
-    router.push(href);
+    navigate(href, label);
   }
 
   const navigation = (
@@ -116,10 +133,17 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
             <Link
               key={`${label}-${href}`}
               href={href}
+              prefetch={["/dashboard", "/dashboard/club-wars", "/dashboard/logs"].includes(href) ? true : undefined}
+              onNavigate={() => {
+                if (href !== pathname) {
+                  setOpen(false);
+                  setNavigationTarget({ href, label: `Loading ${label}` });
+                }
+              }}
               onClick={(event) => {
                 if (dirty) {
                   event.preventDefault();
-                  requestNavigation(href);
+                  requestNavigation(href, label);
                 }
               }}
               className={`nav-item ${active ? "nav-item-active" : ""}`}
@@ -133,7 +157,23 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       </nav>
 
       <div className="border-t border-white/[0.07] p-2">
-        <Link href="/dashboard/settings" className={`nav-item ${pathname === "/dashboard/settings" ? "nav-item-active" : ""}`} onClick={(event) => { if (dirty) { event.preventDefault(); requestNavigation("/dashboard/settings"); } }}>
+        <Link
+          href="/dashboard/settings"
+          prefetch
+          className={`nav-item ${pathname === "/dashboard/settings" ? "nav-item-active" : ""}`}
+          onNavigate={() => {
+            if (pathname !== "/dashboard/settings") {
+              setOpen(false);
+              setNavigationTarget({ href: "/dashboard/settings", label: "Loading Guild Settings" });
+            }
+          }}
+          onClick={(event) => {
+            if (dirty) {
+              event.preventDefault();
+              requestNavigation("/dashboard/settings", "Guild Settings");
+            }
+          }}
+        >
           <Settings size={15} />
           <span>Guild Settings</span>
         </Link>
@@ -174,7 +214,7 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
                 setPendingHref(null);
                 setPendingGuildId(null);
                 if (guildId) void switchGuild(guildId);
-                else if (href) router.push(href);
+                else if (href) navigate(href, href === "/dashboard/settings" ? "Guild Settings" : navItems.find((item) => item.href === href)?.label ?? "page");
               }} className="h-10 rounded-md border border-red-400/25 px-4 text-sm text-red-300">Leave without saving</button>
             </div>
           </div>
@@ -182,6 +222,12 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       )}
 
       <div className="min-w-0 flex-1">
+        {navigationLabel && (
+          <div className="fixed right-4 top-3 z-[80] flex items-center gap-2 rounded-full border border-sky-300/20 bg-[#0b1731]/95 px-3 py-2 text-xs text-sky-100 shadow-lg shadow-black/20 backdrop-blur" role="status" aria-live="polite">
+            <LoaderCircle size={14} className="animate-spin text-sky-300" />
+            {navigationLabel}
+          </div>
+        )}
         <header className="app-mobile-header lg:hidden">
           <button type="button" aria-label="Open navigation" className="icon-button" onClick={() => setOpen(true)}><Menu size={19} /></button>
           <div className="flex items-center gap-2"><div className="size-7 rounded border border-sky-400/20 bg-sky-400/10" /><span className="text-sm font-semibold">{guildName}</span></div>

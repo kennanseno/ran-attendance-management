@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { GuildShell, type GuildAccessRole } from "@/components/guild-shell";
@@ -30,6 +31,7 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
   roles: EditableRole[];
   accessRole: GuildAccessRole;
 }) {
+  const router = useRouter();
   const [name, setName] = useState(guild.name);
   const [timezone, setTimezone] = useState(guild.timezone);
   const [schedules, setSchedules] = useState(initialSchedules);
@@ -164,6 +166,7 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
     setDeletedRoleIds([]);
     setBaseline(JSON.stringify({ name: name.trim(), timezone, schedules, roles }));
     setIsSaving(false);
+    router.refresh();
   }
 
   function addSchedule() {
