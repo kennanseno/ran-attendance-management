@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { DiscordSignIn } from "@/components/discord-sign-in";
 import { GuildInvitationAcceptance } from "@/components/guild-invitation-acceptance";
 import { createClient } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ export default async function InvitationPage({ params: paramsPromise }: {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
 
-  if (error) {
+  if (error && !isAuthSessionMissingError(error)) {
     throw new Error(`Unable to verify your sign-in: ${error.message}`);
   }
 
