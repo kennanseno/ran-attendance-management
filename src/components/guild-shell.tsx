@@ -28,6 +28,7 @@ const navItems = [
   { label: "Roles", href: "/dashboard/roles", icon: UserRoundCog },
   { label: "Logs", href: "/dashboard/logs", icon: ListChecks },
 ];
+const snapshotRoutes = new Set(["/dashboard", "/dashboard/club-wars", "/dashboard/logs"]);
 
 export function GuildShell({ children, guildName = "Guild Ledger", timezone = "RAN War Records", dirty = false, guilds = [], activeGuildId }: {
   children: ReactNode;
@@ -45,14 +46,11 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
   const [pendingGuildId, setPendingGuildId] = useState<string | null>(null);
   const [switchError, setSwitchError] = useState("");
   const [switchingGuild, setSwitchingGuild] = useState(false);
-  const [navigationTarget, setNavigationTarget] = useState<{ href: string; label: string } | null>(null);
-  const navigationLabel = navigationTarget
-    && (navigationTarget.href !== pathname || isPending)
-    ? navigationTarget.label
-    : "";
+  const [navigationLabel, setNavigationLabel] = useState("");
+  const pendingNavigationLabel = isPending ? navigationLabel : "";
 
   function navigate(href: string, label: string) {
-    setNavigationTarget({ href, label: `Loading ${label}` });
+    setNavigationLabel(`Loading ${label}`);
     startTransition(() => router.push(href));
   }
 
@@ -73,12 +71,10 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       }
       setPendingGuildId(null);
       setOpen(false);
-      const guildName = guilds.find((guild) => guild.id === guildId)?.name ?? "guild";
-      setNavigationTarget({ href: "/dashboard", label: `Switching to ${guildName}` });
-      startTransition(() => {
-        router.push("/dashboard");
-        router.refresh();
-      });
+      // Discard prefetched RSC data from the previously active guild.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/dashboard");
+      return;
     } catch {
       setSwitchError("Unable to switch guild. Check your connection and try again.");
     }
@@ -133,11 +129,20 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
             <Link
               key={`${label}-${href}`}
               href={href}
-              prefetch={["/dashboard", "/dashboard/club-wars", "/dashboard/logs"].includes(href) ? true : undefined}
+              prefetch={snapshotRoutes.has(href) ? false : "shell"}
+              onMouseEnter={() => {
+                if (snapshotRoutes.has(href)) {
+                  router.prefetch(href, { kind: "full" });
+                }
+              }}
+              onFocus={() => {
+                if (snapshotRoutes.has(href)) {
+                  router.prefetch(href, { kind: "full" });
+                }
+              }}
               onNavigate={() => {
                 if (href !== pathname) {
                   setOpen(false);
-                  setNavigationTarget({ href, label: `Loading ${label}` });
                 }
               }}
               onClick={(event) => {
@@ -159,12 +164,13 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       <div className="border-t border-white/[0.07] p-2">
         <Link
           href="/dashboard/settings"
-          prefetch
+          prefetch="shell"
           className={`nav-item ${pathname === "/dashboard/settings" ? "nav-item-active" : ""}`}
+          onMouseEnter={() => router.prefetch("/dashboard/settings", { kind: "full" })}
+          onFocus={() => router.prefetch("/dashboard/settings", { kind: "full" })}
           onNavigate={() => {
             if (pathname !== "/dashboard/settings") {
               setOpen(false);
-              setNavigationTarget({ href: "/dashboard/settings", label: "Loading Guild Settings" });
             }
           }}
           onClick={(event) => {
@@ -222,10 +228,10 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       )}
 
       <div className="min-w-0 flex-1">
-        {navigationLabel && (
+        {pendingNavigationLabel && (
           <div className="fixed right-4 top-3 z-[80] flex items-center gap-2 rounded-full border border-sky-300/20 bg-[#0b1731]/95 px-3 py-2 text-xs text-sky-100 shadow-lg shadow-black/20 backdrop-blur" role="status" aria-live="polite">
             <LoaderCircle size={14} className="animate-spin text-sky-300" />
-            {navigationLabel}
+            {pendingNavigationLabel}
           </div>
         )}
         <header className="app-mobile-header lg:hidden">
