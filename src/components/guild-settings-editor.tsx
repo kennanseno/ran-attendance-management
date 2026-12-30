@@ -24,12 +24,13 @@ export type EditableRole = {
   salaries: Array<{ war_type: "CW" | "TW"; win_amount: number; lose_amount: number }>;
 };
 
-export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules, roles: initialRoles, accessRole }: {
+export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules, roles: initialRoles, accessRole, initialStatus }: {
   guild: { id: string; name: string; timezone: string };
   guilds: AvailableGuild[];
   schedules: EditableSchedule[];
   roles: EditableRole[];
   accessRole: GuildAccessRole;
+  initialStatus: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState(guild.name);
@@ -40,7 +41,7 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
   const [rolePage, setRolePage] = useState(1);
   const [deletedScheduleIds, setDeletedScheduleIds] = useState<string[]>([]);
   const [deletedRoleIds, setDeletedRoleIds] = useState<string[]>([]);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(initialStatus);
   const [isSaving, setIsSaving] = useState(false);
   const canManage = accessRole !== "read_only";
 
@@ -161,12 +162,11 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
       }
     }
 
-    setStatus("All guild settings saved.");
     setDeletedScheduleIds([]);
     setDeletedRoleIds([]);
     setBaseline(JSON.stringify({ name: name.trim(), timezone, schedules, roles }));
     setIsSaving(false);
-    router.refresh();
+    router.replace(`/dashboard/settings?_refresh=${Date.now()}&_saved=1`, { scroll: false });
   }
 
   function addSchedule() {

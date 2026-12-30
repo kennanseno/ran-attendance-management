@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import { getGuildContext } from "@/lib/guild-context";
 import { formatDateTimeInTimeZone } from "@/lib/timezone";
+import { getWarsSnapshot } from "@/lib/cached-snapshots";
 
 export const instant = false;
 
@@ -24,16 +25,9 @@ export default async function ClubWarsPage({ searchParams: searchParamsPromise }
   const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) redirect("/guilds/new");
   const guild = membership.guild;
-  const { data: sessions, count, error: sessionsError } = await supabase
-    .from("war_sessions")
-    .select("id, war_type, status, war_result, starts_at, ends_at, attendance_records(status)", { count: "exact" })
-    .eq("guild_id", guild.id)
-    .order("starts_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range((requestedPage - 1) * PAGE_SIZE, requestedPage * PAGE_SIZE - 1);
-
-  if (sessionsError) throw new Error(`Unable to load war sessions: ${sessionsError.message}`);
-  const dataAsOf = formatDateTimeInTimeZone(new Date(), guild.timezone);
+  const refreshKey = Array.isArray(searchParams._refresh) ? searchParams._refresh[0] : searchParams._refresh ?? "";
+  const { sessions, count, fetchedAt } = await getWarsSnapshot(guild.id, requestedPage, refreshKey);
+  const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
   const totalSessions = count ?? 0;
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(totalSessions / PAGE_SIZE)));
   if (page !== requestedPage) redirect(getPageHref("/dashboard/club-wars", searchParams, page));

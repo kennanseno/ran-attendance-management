@@ -3,21 +3,23 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GuildSettingsEditor } from "@/components/guild-settings-editor";
 import { getGuildContext } from "@/lib/guild-context";
+import { getGuildSettingsSnapshot } from "@/lib/cached-snapshots";
 
 export const instant = false;
 
-export default async function GuildSettingsPage() {
+export default async function GuildSettingsPage({ searchParams: searchParamsPromise }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
+  const searchParams = await searchParamsPromise;
   const supabase = await createClient();
   const { membership, guilds } = await getGuildContext(supabase);
 
   if (!membership) redirect("/guilds/new");
   const guild = membership.guild;
-
-  const [{ data: schedules }, { data: roles }] = await Promise.all([
-    supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time, enabled").eq("guild_id", guild.id).order("day_of_week").order("start_time"),
-    supabase.from("guild_roles").select("id, name, role_salaries(war_type, win_amount, lose_amount, effective_to, effective_from)").eq("guild_id", guild.id).is("deleted_at", null).order("sort_order").order("name"),
-  ]);
+  const refreshKey = Array.isArray(searchParams._refresh) ? searchParams._refresh[0] : searchParams._refresh ?? "";
+  const justSaved = searchParams._saved === "1";
+  const { schedules, roles } = await getGuildSettingsSnapshot(guild.id, refreshKey);
 
   const editableRoles = (roles ?? []).map((role) => ({
     id: role.id,
@@ -29,9 +31,11 @@ export default async function GuildSettingsPage() {
 
   return (
     <GuildSettingsEditor
+      key={`${guild.id}:${refreshKey}`}
       guild={guild}
       guilds={guilds}
       accessRole={membership.role}
+      initialStatus={justSaved ? "All guild settings saved." : ""}
       schedules={(schedules ?? []).map((schedule) => ({
         id: schedule.id,
         war_type: schedule.war_type,

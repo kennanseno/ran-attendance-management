@@ -9,10 +9,15 @@ import { addDaysToDate, formatDateInTimeZone, formatDateTimeInTimeZone, getDateT
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import type { PaginationSearchParams } from "@/lib/pagination";
 import { getGuildContext } from "@/lib/guild-context";
+import { getDashboardSnapshot } from "@/lib/cached-snapshots";
 
 export const instant = false;
 
 const SCHEDULE_PAGE_SIZE = 10;
+
+function firstValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 export default async function Dashboard({ searchParams: searchParamsPromise }: {
   searchParams: Promise<PaginationSearchParams>;
@@ -27,17 +32,10 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   }
 
   const guild = membership.guild;
+  const refreshKey = firstValue(searchParams._refresh) ?? "";
+  const { memberCount, sessions, schedules, scheduleCount, attendance, payments, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
+  const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
 
-  const [{ count: memberCount }, { data: sessions }, { data: schedules, count: scheduleCount, error: scheduleError }, { data: attendance }, { data: payments }] = await Promise.all([
-    supabase.from("members").select("id", { count: "exact", head: true }).eq("guild_id", guild.id).eq("status", "active"),
-    supabase.from("war_sessions").select("id, war_type, status, starts_at").eq("guild_id", guild.id).order("starts_at", { ascending: false }),
-    supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time", { count: "exact" }).eq("guild_id", guild.id).eq("enabled", true).order("day_of_week").order("start_time").range((requestedSchedulePage - 1) * SCHEDULE_PAGE_SIZE, requestedSchedulePage * SCHEDULE_PAGE_SIZE - 1),
-    supabase.from("attendance_records").select("session_id, member_id, status, salary_snapshot").eq("guild_id", guild.id),
-    supabase.from("member_salary_payments").select("member_id, amount").eq("guild_id", guild.id),
-  ]);
-  const dataAsOf = formatDateTimeInTimeZone(new Date(), guild.timezone);
-
-  if (scheduleError) throw new Error(`Unable to load upcoming war schedules: ${scheduleError.message}`);
   const totalSchedules = scheduleCount ?? 0;
   const schedulePage = Math.min(requestedSchedulePage, Math.max(1, Math.ceil(totalSchedules / SCHEDULE_PAGE_SIZE)));
   if (schedulePage !== requestedSchedulePage) {

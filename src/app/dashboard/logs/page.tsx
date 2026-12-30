@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import { formatDateTimeInTimeZone } from "@/lib/timezone";
 import { getGuildContext } from "@/lib/guild-context";
+import { getLogsSnapshot } from "@/lib/cached-snapshots";
 
 export const instant = false;
 
@@ -156,29 +157,15 @@ export default async function LogsPage({ searchParams: searchParamsPromise }: {
   const { membership, guilds } = await getGuildContext(supabase);
   if (!membership) redirect("/guilds/new");
   const guild = membership.guild;
-
-  const { data: entries, count, error: entriesError } = await supabase
-    .from("audit_entries")
-    .select("id, actor_id, action, entity_type, entity_id, before_data, after_data, reason, created_at", { count: "exact" })
-    .eq("guild_id", guild.id)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range((requestedPage - 1) * PAGE_SIZE, requestedPage * PAGE_SIZE - 1);
-
-  if (entriesError) throw new Error(`Unable to load admin activity logs: ${entriesError.message}`);
+  const refreshKey = Array.isArray(searchParams._refresh) ? searchParams._refresh[0] : searchParams._refresh ?? "";
+  const { entries, count, profiles, fetchedAt } = await getLogsSnapshot(guild.id, requestedPage, refreshKey);
   const totalEntries = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalEntries / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
   if (page !== requestedPage) redirect(getPageHref("/dashboard/logs", searchParams, page));
 
   const typedEntries = (entries ?? []) as AuditEntry[];
-  const actorIds = [...new Set(typedEntries.map((entry) => entry.actor_id))];
-  const { data: profiles, error: profilesError } = actorIds.length
-    ? await supabase.from("profiles").select("id, display_name, discord_id").in("id", actorIds)
-    : { data: [], error: null };
-
-  if (profilesError) throw new Error(`Unable to load log actor names: ${profilesError.message}`);
-  const dataAsOf = formatDateTimeInTimeZone(new Date(), guild.timezone);
+  const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
   const actorsById = new Map((profiles ?? []).map((profile) => [
     profile.id,
     profile.display_name || profile.discord_id || `Discord user ${profile.id.slice(0, 8)}`,
