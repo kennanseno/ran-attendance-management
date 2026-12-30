@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PaginationControls } from "@/components/pagination-controls";
@@ -167,6 +167,8 @@ export function MembersTable({
   canManage: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const currentSearchParams = useSearchParams();
   const filtersForm = useRef<HTMLFormElement>(null);
   const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selected, setSelected] = useState<MemberRow | null>(null);
@@ -178,6 +180,12 @@ export function MembersTable({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentFeedback, setPaymentFeedback] = useState("");
   const [savingPayment, setSavingPayment] = useState(false);
+
+  function refreshMemberList() {
+    const params = new URLSearchParams(currentSearchParams.toString());
+    params.set("_refresh", Date.now().toString());
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
 
   useEffect(() => () => {
     if (searchDebounce.current) clearTimeout(searchDebounce.current);
@@ -279,7 +287,7 @@ export function MembersTable({
 
     setSelected(null);
     setSaving(false);
-    router.refresh();
+    refreshMemberList();
   }
 
   async function savePayment(event: FormEvent<HTMLFormElement>) {
@@ -313,7 +321,7 @@ export function MembersTable({
       return;
     }
 
-    router.refresh();
+    refreshMemberList();
     setPaymentMember(null);
     setPaymentAmount("");
     setSavingPayment(false);
