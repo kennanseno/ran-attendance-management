@@ -14,9 +14,19 @@ type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 export async function getGuildContext(supabase: ServerSupabaseClient) {
   const cookieStore = await cookies();
   const selectedGuildId = cookieStore.get(ACTIVE_GUILD_COOKIE)?.value;
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(`Unable to verify current user: ${authError.message}`);
+  if (!user) {
+    return {
+      membership: null,
+      guilds: [],
+    };
+  }
+
   const { data, error } = await supabase
     .from("guild_members")
     .select("guild_id, role, joined_at, guild:guilds(id, name, timezone)")
+    .eq("profile_id", user.id)
     .order("joined_at")
     .order("guild_id");
 

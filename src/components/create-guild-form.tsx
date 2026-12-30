@@ -37,7 +37,11 @@ export function CreateGuildForm() {
     });
 
     if (rpcError) {
-      setError(rpcError.message);
+      setError(
+        rpcError.message.includes("A guild with this name already exists")
+          ? "A guild with this name already exists. Choose a different name."
+          : rpcError.message,
+      );
       setIsLoading(false);
       return;
     }

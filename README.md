@@ -52,6 +52,7 @@ Discord OAuth setup:
 ## Core Model
 
 - Guild and app-wide timezone settings
+- Guild names must be unique regardless of capitalization or surrounding spaces
 - Recurring war schedules and CW/TW war sessions with start and end times
 - Attendance records with saved role and salary snapshots; re-importing a session preserves saved salary amounts while allowing attendance and role details to be updated
 - Guild roles, role-based CW/TW win/loss salaries, and member salary payments
