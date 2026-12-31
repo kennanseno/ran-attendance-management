@@ -38,8 +38,23 @@ function dateToDisplayDate({ year, month, day }: Pick<DateTimeParts, "year" | "m
   return `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}`;
 }
 
+function formatWeekday(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(date);
+}
+
 export function formatDateInTimeZone(date: Date, timeZone: string) {
   return dateToDisplayDate(getDateTimeParts(date, timeZone));
+}
+
+export function formatWarDateInTimeZone(date: Date, timeZone: string) {
+  return `${formatDateInTimeZone(date, timeZone)} (${formatWeekday(date, timeZone)})`;
+}
+
+export function formatWarCalendarDate(date: string) {
+  const formattedDate = formatCalendarDate(date);
+  const calendarDate = new Date(`${date}T12:00:00Z`);
+  const weekday = formatWeekday(calendarDate, "UTC");
+  return `${formattedDate} (${weekday})`;
 }
 
 export function formatCalendarDate(date: string) {
@@ -76,6 +91,12 @@ export function formatDateTimeInTimeZone(date: Date, timeZone: string) {
   }
 
   return `${calendarDate} ${hour}:${minute} ${dayPeriod}`;
+}
+
+export function formatWarDateTimeInTimeZone(date: Date, timeZone: string) {
+  const formattedDateTime = formatDateTimeInTimeZone(date, timeZone);
+  const datePrefix = `${formatDateInTimeZone(date, timeZone)} `;
+  return formattedDateTime.replace(datePrefix, `${formatWarDateInTimeZone(date, timeZone)} `);
 }
 
 export function getDateInTimeZone(date: Date, timeZone: string) {

@@ -73,16 +73,24 @@ export async function getDashboardSnapshot(guildId: string, schedulePage: number
   void refreshKey;
 
   const supabase = await createClient();
-  const [{ data: summary, error: summaryError }, { data: schedules, count: scheduleCount, error: scheduleError }] = await Promise.all([
+  const [
+    { data: summary, error: summaryError },
+    { data: schedules, count: scheduleCount, error: scheduleError },
+    { count: totalMemberCount, error: memberCountError },
+  ] = await Promise.all([
     supabase.rpc("get_dashboard_summary", { target_guild_id: guildId }),
     supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time", { count: "exact" }).eq("guild_id", guildId).eq("enabled", true).order("day_of_week").order("start_time").range((schedulePage - 1) * 10, schedulePage * 10 - 1),
+    supabase.from("members").select("id", { count: "exact", head: true }).eq("guild_id", guildId),
   ]);
 
   if (summaryError) throw new Error(`Unable to load dashboard summary: ${summaryError.message}`);
   if (scheduleError) throw new Error(`Unable to load upcoming war schedules: ${scheduleError.message}`);
+  if (memberCountError) throw new Error(`Unable to load guild member count: ${memberCountError.message}`);
+  if (totalMemberCount === null) throw new Error("Unable to load guild member count: the exact count was not returned.");
 
   return {
     summary: parseDashboardSummary(summary),
+    totalMemberCount,
     schedules,
     scheduleCount,
     fetchedAt: new Date().toISOString(),

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GuildShell } from "@/components/guild-shell";
 import { UpcomingWarList } from "@/components/upcoming-war-list";
 import { SnapshotRefreshControl } from "@/components/snapshot-refresh-control";
-import { addDaysToDate, formatDateInTimeZone, formatDateTimeInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
+import { addDaysToDate, formatWarDateInTimeZone, formatDateTimeInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import type { PaginationSearchParams } from "@/lib/pagination";
 import { getGuildContext } from "@/lib/guild-context";
@@ -33,7 +33,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
 
   const guild = membership.guild;
   const refreshKey = firstValue(searchParams._refresh) ?? "";
-  const { summary, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
+  const { summary, totalMemberCount, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
   const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
 
   const totalSchedules = scheduleCount ?? 0;
@@ -54,8 +54,8 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
     };
   });
 
-  const metrics: Array<{ label: string; description: string; value: string; icon: typeof Users; color: string }> = [
-    { label: "Guild Members", description: "Number of active members in this guild.", value: String(summary.memberCount), icon: Users, color: "text-emerald-400" },
+  const metrics: Array<{ label: string; description: string; value: string; detail?: string; icon: typeof Users; color: string }> = [
+    { label: "Guild Members", description: "Total members in this guild, including inactive members.", value: String(totalMemberCount), detail: `${summary.memberCount} active`, icon: Users, color: "text-emerald-400" },
     { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(summary.cwCount), icon: Swords, color: "text-cyan-400" },
     { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(summary.twCount), icon: ShieldCheck, color: "text-fuchsia-400" },
     { label: "Total Salary Payable", description: "Unpaid earned salary from saved attendance snapshots, minus payments already recorded.", value: summary.totalSalaryPayable.toLocaleString(), icon: CircleDollarSign, color: "text-amber-300" },
@@ -70,11 +70,11 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
         </header>
         <div className="p-4 sm:p-6">
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {metrics.map(({ label, description, value, icon: Icon, color }) => <article key={label} className="app-panel metric-card min-h-28 p-4"><Icon size={17} className={color} /><p className="mt-5 text-2xl font-semibold">{value}</p><p title={description} className="mt-1 text-xs text-[#91a1bc]">{label}</p></article>)}
+            {metrics.map(({ label, description, value, detail, icon: Icon, color }) => <article key={label} className="app-panel metric-card min-h-28 p-4"><Icon size={17} className={color} /><p className="mt-5 text-2xl font-semibold">{value}</p><p title={description} className="mt-1 text-xs text-[#91a1bc]">{label}</p>{detail && <p className="mt-1 text-xs font-medium text-emerald-300">{detail}</p>}</article>)}
           </section>
           <section className="mt-3 grid gap-3 xl:grid-cols-2">
             <article className="app-panel min-h-52 p-4"><h2 title="Recurring CW and TW schedules configured for this guild." className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-sky-400" />Upcoming Wars</h2><UpcomingWarList schedules={upcomingSchedules} page={schedulePage} totalSchedules={totalSchedules} searchParams={searchParams} /></article>
-            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on saved historical attendance amounts." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{summary.recentSessions.length > 0 ? <div className="mt-5 space-y-3">{summary.recentSessions.map((session) => { const sessionDate = formatDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {session.attended_count} attended</span><b title="Total saved salary for members marked present or late for this session." className="text-amber-300">{session.salary_total.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
+            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on saved historical attendance amounts." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{summary.recentSessions.length > 0 ? <div className="mt-5 space-y-3">{summary.recentSessions.map((session) => { const sessionDate = formatWarDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {session.attended_count} attended</span><b title="Total saved salary for members marked present or late for this session." className="text-amber-300">{session.salary_total.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
           </section>
         </div>
       </main>

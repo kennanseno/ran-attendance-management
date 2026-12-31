@@ -1,6 +1,6 @@
 import { ServerPaginationControls } from "@/components/server-pagination-controls";
 import type { PaginationSearchParams } from "@/lib/pagination";
-import { formatDateInTimeZone } from "@/lib/timezone";
+import { formatWarDateInTimeZone } from "@/lib/timezone";
 
 const PAGE_SIZE = 10;
 
@@ -37,7 +37,7 @@ export function WarsTable({ sessions, timezone, page, totalSessions, searchParam
           {sessions.map((session) => (
             <tr key={session.id} className="border-t border-white/[0.07]">
               <td className="px-4 py-3 font-semibold">{session.war_type}</td>
-              <td className="px-4 py-3 text-[#b9c6da]">{formatDateInTimeZone(new Date(session.starts_at), timezone)}</td>
+              <td className="px-4 py-3 text-[#b9c6da]">{formatWarDateInTimeZone(new Date(session.starts_at), timezone)}</td>
               <td className="px-4 py-3 text-[#b9c6da]">{new Date(session.starts_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: timezone })}–{new Date(session.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: timezone })}</td>
               <td className="px-4 py-3">{session.attendance_records.filter((record) => record.status === "present" || record.status === "late").length}</td>
               <td className="px-4 py-3 text-[#91a1bc]">{session.war_result ? session.war_result.toUpperCase() : "—"}</td>

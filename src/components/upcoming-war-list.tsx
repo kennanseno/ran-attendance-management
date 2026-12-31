@@ -1,6 +1,6 @@
 import { ServerPaginationControls } from "@/components/server-pagination-controls";
 import type { PaginationSearchParams } from "@/lib/pagination";
-import { formatCalendarDate } from "@/lib/timezone";
+import { formatWarCalendarDate } from "@/lib/timezone";
 
 const PAGE_SIZE = 10;
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -33,7 +33,7 @@ export function UpcomingWarList({ schedules, page, totalSchedules, searchParams 
       <div className="mt-5 space-y-2">
         {schedules.map((schedule) => (
           <div key={schedule.id} className="flex items-center justify-between rounded border border-white/[0.07] bg-white/[0.025] p-3 text-xs">
-            <span>{schedule.war_type} · {DAY_NAMES[schedule.day_of_week]} · {formatCalendarDate(schedule.nextDate)}</span>
+            <span>{schedule.war_type} · {DAY_NAMES[schedule.day_of_week]} · {formatWarCalendarDate(schedule.nextDate)}</span>
             <span className="text-[#aebbd0]">{schedule.start_time}–{schedule.end_time}</span>
           </div>
         ))}

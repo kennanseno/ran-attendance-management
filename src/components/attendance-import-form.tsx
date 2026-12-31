@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAppNotifications } from "@/components/app-notifications";
 import { PaginationControls } from "@/components/pagination-controls";
-import { addDaysToDate, getDateInTimeZone, getDateTimeInTimeZone, getSundayOfWeek, zonedDateTimeToIso } from "@/lib/timezone";
+import { addDaysToDate, formatWarCalendarDate, getDateInTimeZone, getDateTimeInTimeZone, getSundayOfWeek, zonedDateTimeToIso } from "@/lib/timezone";
 
 const REVIEW_PAGE_SIZE = 10;
 
@@ -299,10 +299,10 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
       <section className="rounded-md border border-white/[0.09] bg-[#101d38]/90 p-5">
         <h2 className="text-sm font-semibold">War details</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-[minmax(260px,1fr)_160px]">
-          <select aria-label="War schedule" title="Select a scheduled war occurrence to fill in the war type, date, and times." value={selectedScheduleId} onChange={(event) => applySchedule(event.target.value)} className="h-10 rounded-md border border-sky-400/25 bg-[#09142b] px-3 text-xs"><option value="">Choose current or last week</option>{scheduleOccurrences.map((occurrence) => <option key={occurrence.id} value={occurrence.id}>{occurrence.label} · {occurrence.date}</option>)}</select>
+          <select aria-label="War schedule" title="Select a scheduled war occurrence to fill in the war type, date, and times." value={selectedScheduleId} onChange={(event) => applySchedule(event.target.value)} className="h-10 rounded-md border border-sky-400/25 bg-[#09142b] px-3 text-xs"><option value="">Choose current or last week</option>{scheduleOccurrences.map((occurrence) => <option key={occurrence.id} value={occurrence.id}>{occurrence.label} · {formatWarCalendarDate(occurrence.date)}</option>)}</select>
           <select aria-label="War result" title="Choose whether the guild won or lost; this determines which salary amount is used." value={warResult} onChange={(event) => setWarResult(event.target.value)} className="h-10 rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-xs"><option value="win">Win</option><option value="lose">Lose</option></select>
         </div>
-        {date && <p className="mt-3 text-xs text-[#91a1bc]">{warType} · {date} · {startTime}–{endTime}</p>}
+        {date && <p className="mt-3 text-xs text-[#91a1bc]">{warType} · {formatWarCalendarDate(date)} · {startTime}–{endTime}</p>}
       </section>
 
       <section className="rounded-md border border-white/[0.09] bg-[#101d38]/90 p-5">

@@ -5,7 +5,7 @@ import { ServerPaginationControls } from "@/components/server-pagination-control
 import { SnapshotRefreshControl } from "@/components/snapshot-refresh-control";
 import { createClient } from "@/lib/supabase/server";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
-import { formatDateTimeInTimeZone } from "@/lib/timezone";
+import { formatDateTimeInTimeZone, formatWarDateTimeInTimeZone } from "@/lib/timezone";
 import { getGuildContext } from "@/lib/guild-context";
 import { getLogsSnapshot } from "@/lib/cached-snapshots";
 
@@ -72,7 +72,11 @@ function formatFieldValue(field: string, value: unknown, timezone: string): stri
   }
   if (["starts_at", "ends_at", "effective_from", "effective_to"].includes(field) && typeof value === "string") {
     const date = new Date(value);
-    if (!Number.isNaN(date.getTime())) return formatDateTimeInTimeZone(date, timezone);
+    if (!Number.isNaN(date.getTime())) {
+      return ["starts_at", "ends_at"].includes(field)
+        ? formatWarDateTimeInTimeZone(date, timezone)
+        : formatDateTimeInTimeZone(date, timezone);
+    }
   }
   if (typeof value === "string") {
     if (field === "war_result") return value === "win" ? "Won" : value === "lose" ? "Lost" : value;

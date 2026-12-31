@@ -5,13 +5,13 @@ import type { ChangeEvent, FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { PaginationControls } from "@/components/pagination-controls";
 import { ServerPaginationControls } from "@/components/server-pagination-controls";
 import { getPageHref, type PaginationSearchParams } from "@/lib/pagination";
-import { formatDateTimeInTimeZone } from "@/lib/timezone";
+import { formatDateTimeInTimeZone, formatWarDateInTimeZone } from "@/lib/timezone";
 import { useAppNotifications } from "@/components/app-notifications";
 
 const PAGE_SIZE = 10;
+const HISTORY_LIMIT = 5;
 
 type PaymentHistoryEntry = {
   id: string;
@@ -30,7 +30,6 @@ export type MemberRow = {
 export type RoleOption = { id: string; name: string };
 
 type PaymentHistoryPage = {
-  totalCount: number;
   totalPaid: number;
   payments: PaymentHistoryEntry[];
 };
@@ -39,6 +38,26 @@ type PaymentHistoryRpcPage = {
   totalCount: number;
   totalPaid: number;
   payments: Array<{ id: string; amount: number; created_at: string }>;
+};
+
+type AttendanceHistoryEntry = {
+  id: string;
+  status: "present" | "late" | "absent" | "excused";
+  salary_snapshot: number;
+  war_type: "CW" | "TW";
+  war_result: "win" | "lose" | null;
+  starts_at: string;
+};
+
+type AttendanceHistoryRpcSession = {
+  id: string;
+  war_type: "CW" | "TW";
+  war_result: "win" | "lose" | null;
+  starts_at: string;
+  attendance_records: Array<{
+    status: AttendanceHistoryEntry["status"];
+    salary_snapshot: number;
+  }>;
 };
 
 function isPaymentHistoryPage(data: unknown): data is PaymentHistoryRpcPage {
@@ -55,18 +74,39 @@ function isPaymentHistoryPage(data: unknown): data is PaymentHistoryRpcPage {
       && typeof (payment as Record<string, unknown>).created_at === "string");
 }
 
+function isAttendanceHistory(data: unknown): data is AttendanceHistoryRpcSession[] {
+  return Array.isArray(data) && data.every((entry: unknown) => {
+    if (!entry || typeof entry !== "object") return false;
+    const row = entry as Record<string, unknown>;
+    const attendanceRecords = row.attendance_records;
+    if (
+      typeof row.id !== "string"
+      || (row.war_type !== "CW" && row.war_type !== "TW")
+      || (row.war_result !== null && row.war_result !== "win" && row.war_result !== "lose")
+      || typeof row.starts_at !== "string"
+      || !Array.isArray(attendanceRecords)
+      || attendanceRecords.length !== 1
+      || !attendanceRecords[0]
+      || typeof attendanceRecords[0] !== "object"
+    ) return false;
+    const record = attendanceRecords[0] as Record<string, unknown>;
+    return ["present", "late", "absent", "excused"].includes(String(record.status))
+      && typeof record.salary_snapshot === "number"
+      && Number.isFinite(record.salary_snapshot);
+  });
+}
+
 function PaymentHistory({ memberId, timezone }: {
   memberId: string;
   timezone: string;
 }) {
   const { notify } = useAppNotifications();
-  const [page, setPage] = useState(1);
   const [result, setResult] = useState<{
     key: string;
     history?: PaymentHistoryPage;
     error?: string;
   } | null>(null);
-  const requestKey = `${memberId}:${page}`;
+  const requestKey = memberId;
 
   useEffect(() => {
     let active = true;
@@ -76,8 +116,8 @@ function PaymentHistory({ memberId, timezone }: {
         const supabase = createClient();
         const { data, error: historyError } = await supabase.rpc("get_member_salary_payment_history_page", {
           target_member_id: memberId,
-          page_number: page,
-          page_size: PAGE_SIZE,
+          page_number: 1,
+          page_size: HISTORY_LIMIT,
         });
 
         if (!active) return;
@@ -93,7 +133,6 @@ function PaymentHistory({ memberId, timezone }: {
           setResult({
             key: requestKey,
             history: {
-              totalCount: data.totalCount,
               totalPaid: data.totalPaid,
               payments: data.payments.map((payment) => ({
                 id: payment.id,
@@ -117,10 +156,10 @@ function PaymentHistory({ memberId, timezone }: {
     return () => {
       active = false;
     };
-  }, [memberId, page, requestKey, notify]);
+  }, [memberId, requestKey, notify]);
 
   const currentResult = result?.key === requestKey ? result : null;
-  const history = currentResult?.history ?? { totalCount: 0, totalPaid: 0, payments: [] };
+  const history = currentResult?.history ?? { totalPaid: 0, payments: [] };
 
   return (
     <section className="mt-6 border-t border-white/[0.08] pt-4">
@@ -132,7 +171,7 @@ function PaymentHistory({ memberId, timezone }: {
       ? null
       : !currentResult
           ? <p className="mt-3 text-sm text-[#8190a9]">Loading payment history…</p>
-          : history.totalCount > 0
+          : history.payments.length > 0
         ? <ul className="mt-3 max-h-40 space-y-2 overflow-y-auto">
           {history.payments.map((payment) => (
             <li key={payment.id} className="flex justify-between gap-4 text-sm">
@@ -142,7 +181,99 @@ function PaymentHistory({ memberId, timezone }: {
           ))}
         </ul>
           : <p className="mt-3 text-sm text-[#8190a9]">No payments have been recorded for this member.</p>}
-      <PaginationControls page={page} pageSize={PAGE_SIZE} totalItems={history.totalCount} onPageChange={setPage} />
+    </section>
+  );
+}
+
+function AttendanceHistory({ guildId, memberId, timezone }: {
+  guildId: string;
+  memberId: string;
+  timezone: string;
+}) {
+  const { notify } = useAppNotifications();
+  const [result, setResult] = useState<{
+    key: string;
+    history?: AttendanceHistoryEntry[];
+    error?: string;
+  } | null>(null);
+  const requestKey = `${guildId}:${memberId}`;
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadHistory() {
+      try {
+        const supabase = createClient();
+        const { data, error: historyError } = await supabase
+          .from("war_sessions")
+          .select("id, war_type, war_result, starts_at, attendance_records!inner(status, salary_snapshot)")
+          .eq("guild_id", guildId)
+          .eq("attendance_records.member_id", memberId)
+          .order("starts_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(HISTORY_LIMIT);
+
+        if (!active) return;
+        if (historyError) {
+          const message = `Unable to load attendance history: ${historyError.message}`;
+          setResult({ key: requestKey, error: message });
+          notify(message, "error");
+        } else if (!isAttendanceHistory(data)) {
+          const message = "Unable to load attendance history: the server returned invalid records.";
+          setResult({ key: requestKey, error: message });
+          notify(message, "error");
+        } else {
+          setResult({
+            key: requestKey,
+            history: data.map((session) => {
+              const attendance = session.attendance_records[0];
+              return {
+                id: session.id,
+                status: attendance.status,
+                salary_snapshot: attendance.salary_snapshot,
+                war_type: session.war_type,
+                war_result: session.war_result,
+                starts_at: session.starts_at,
+              };
+            }),
+          });
+        }
+      } catch (error) {
+        if (active) {
+          const message = error instanceof Error ? error.message : "Unexpected error";
+          const errorMessage = `Unable to load attendance history: ${message}`;
+          setResult({ key: requestKey, error: errorMessage });
+          notify(errorMessage, "error");
+        }
+      }
+    }
+
+    void loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [guildId, memberId, requestKey, notify]);
+
+  const currentResult = result?.key === requestKey ? result : null;
+  const history = currentResult?.history ?? [];
+
+  return (
+    <section className="mt-6 border-t border-white/[0.08] pt-4">
+      <h3 className="text-sm font-semibold">Attendance history</h3>
+      {currentResult?.error
+        ? null
+        : !currentResult
+          ? <p className="mt-3 text-sm text-[#8190a9]">Loading attendance history…</p>
+          : history.length > 0
+            ? <ul className="mt-3 max-h-40 space-y-2 overflow-y-auto">
+              {history.map((session) => (
+                <li key={session.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+                  <span className="text-[#91a1bc]">{session.war_type} · {formatWarDateInTimeZone(new Date(session.starts_at), timezone)}</span>
+                  <span className="shrink-0 text-[#b9c6da]">{session.status[0].toUpperCase() + session.status.slice(1)} · {session.salary_snapshot.toLocaleString()} gold{session.war_result ? ` · ${session.war_result === "win" ? "Won" : "Lost"}` : ""}</span>
+                </li>
+              ))}
+            </ul>
+            : <p className="mt-3 text-sm text-[#8190a9]">No attendance records have been recorded for this member.</p>}
     </section>
   );
 }
@@ -397,6 +528,7 @@ export function MembersTable({
             </div>
 
             <PaymentHistory memberId={selected.id} timezone={timezone} />
+            <AttendanceHistory guildId={guildId} memberId={selected.id} timezone={timezone} />
             <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setSelected(null)} className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da]">{canManage ? "Cancel" : "Close"}</button>{canManage && <button type="button" onClick={saveMember} disabled={saving} className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50">{saving ? "Saving..." : "Save"}</button>}</div>
           </div>
         </div>
