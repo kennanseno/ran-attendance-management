@@ -76,14 +76,16 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
           {membership.role !== "read_only" && <section className="mt-3"><AbsentMembersReview guildId={guild.id} timezone={guild.timezone} /></section>}
           <section className={`mt-3 grid gap-3 ${membership.role === "read_only" ? "xl:grid-cols-2" : "xl:grid-cols-3"}`}>
             <article className="app-panel min-h-40 p-4">
-              <h2 className="text-sm font-semibold">30-day attendance rate</h2>
+              <h2 title="Percentage of non-excused member attendance records marked present or late for completed wars during the last 30 days." className="text-sm font-semibold">
+                Guild attendance · last 30 days
+              </h2>
               <p className="mt-4 text-3xl font-semibold text-cyan-300">
                 {insights.attendanceRate === null ? "—" : `${insights.attendanceRate}%`}
               </p>
               <p className="mt-1 text-xs text-[#91a1bc]">
                 {insights.attendanceRecordCount === 0
-                  ? "No attendance records for completed wars in the last 30 days."
-                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war entries marked present or late.`}
+                  ? "No non-excused attendance records for completed wars in the last 30 days."
+                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war records were Present or Late. Excused records are excluded.`}
               </p>
             </article>
             {membership.role !== "read_only" && <article className="app-panel min-h-40 p-4">
