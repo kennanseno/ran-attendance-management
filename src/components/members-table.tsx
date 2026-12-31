@@ -296,7 +296,7 @@ export function MembersTable({
 
     const amount = Number(paymentAmount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > paymentMember.totalSalaryPayable) {
-      setPaymentFeedback("Enter an amount greater than zero and no more than the remaining salary payable.");
+      setPaymentFeedback("Enter an amount greater than zero and no more than the unpaid earned salary.");
       return;
     }
 
@@ -344,7 +344,7 @@ export function MembersTable({
         </form>
         <table className="w-full min-w-[800px] border-collapse text-left text-sm">
           <thead className="bg-white/[0.025] text-[#91a1bc]">
-            <tr><th title="The member's displayed guild name." className="px-4 py-3 font-medium">Name</th><th title="The role assigned to this member." className="px-4 py-3 font-medium">Role</th><th title="Whether the member is active or inactive." className="px-4 py-3 font-medium">Status</th><th aria-sort={salarySort === null ? "none" : salarySort === "ascending" ? "ascending" : "descending"} className="px-4 py-3 text-right font-medium"><a href={getPageHref("/dashboard/members", { ...searchParams, sort: salarySort === "descending" ? "ascending" : "descending" }, 1)} title="Sort members by remaining salary payable." className="inline-flex items-center justify-end gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300">Total salary payable (gold){salarySort === "ascending" ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} className={salarySort === null ? "opacity-40" : ""} aria-hidden="true" />}</a></th>{canManage && <th title="Record a payment toward this member's outstanding salary." className="px-4 py-3 text-right font-medium">Action</th>}</tr>
+            <tr><th title="The member's displayed guild name." className="px-4 py-3 font-medium">Name</th><th title="The role assigned to this member." className="px-4 py-3 font-medium">Role</th><th title="Whether the member is active or inactive." className="px-4 py-3 font-medium">Status</th><th aria-sort={salarySort === null ? "none" : salarySort === "ascending" ? "ascending" : "descending"} className="px-4 py-3 text-right font-medium"><a href={getPageHref("/dashboard/members", { ...searchParams, sort: salarySort === "descending" ? "ascending" : "descending" }, 1)} title="Historical attendance earnings minus recorded payments; this is not the member's current role salary." className="inline-flex items-center justify-end gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300">Unpaid earned salary (gold){salarySort === "ascending" ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} className={salarySort === null ? "opacity-40" : ""} aria-hidden="true" />}</a></th>{canManage && <th title="Record a payment toward this member's outstanding earned salary." className="px-4 py-3 text-right font-medium">Action</th>}</tr>
           </thead>
           <tbody>
             {members.map((member) => (
@@ -380,7 +380,7 @@ export function MembersTable({
                   <label title="Assign a role that determines this member's salary, or choose No role." className="block text-sm text-[#91a1bc]">Role<select title="Assign a role that determines this member's salary, or choose No role." value={roleId} onChange={(event) => setRoleId(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="">No role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
                   <label title="Active members are available for attendance. Inactive members are kept for history." className="block text-sm text-[#91a1bc]">Status<select title="Active members are available for attendance. Inactive members are kept for history." value={status} onChange={(event) => setStatus(event.target.value as MemberRow["status"])} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                 </>
-                : <div className="space-y-3 text-sm"><p className="text-[#91a1bc]">Role: <span className="text-[#edf4ff]">{roles.find((role) => role.id === selected.guild_role_id)?.name ?? "—"}</span></p><p className="text-[#91a1bc]">Status: <span className="text-[#edf4ff]">{selected.status === "active" ? "Active" : "Inactive"}</span></p><p className="text-[#91a1bc]">Remaining salary payable: <span className="text-emerald-300">{selected.totalSalaryPayable.toLocaleString()} gold</span></p></div>}
+                : <div className="space-y-3 text-sm"><p className="text-[#91a1bc]">Role: <span className="text-[#edf4ff]">{roles.find((role) => role.id === selected.guild_role_id)?.name ?? "—"}</span></p><p className="text-[#91a1bc]">Status: <span className="text-[#edf4ff]">{selected.status === "active" ? "Active" : "Inactive"}</span></p><p className="text-[#91a1bc]">Unpaid earned salary: <span className="text-emerald-300">{selected.totalSalaryPayable.toLocaleString()} gold</span></p><p className="text-xs text-[#8190a9]">Based on saved attendance salary amounts minus recorded payments, not the current role rate.</p></div>}
               {feedback && <p className="text-sm text-red-300" role="status">{feedback}</p>}
             </div>
 
@@ -400,8 +400,9 @@ export function MembersTable({
 
             <form onSubmit={savePayment}>
               <div className="mt-5 space-y-4">
-                <p className="text-sm text-[#b9c6da]">Remaining salary payable: <span className="font-semibold text-emerald-300">{paymentMember.totalSalaryPayable.toLocaleString()} gold</span></p>
-                <label title="Enter how much you paid this member. It cannot exceed their remaining salary payable." className="block text-sm text-[#91a1bc]">Amount paid (gold)<input autoFocus required type="number" min="0.01" step="any" max={paymentMember.totalSalaryPayable} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label>
+                <p className="text-sm text-[#b9c6da]">Unpaid earned salary: <span className="font-semibold text-emerald-300">{paymentMember.totalSalaryPayable.toLocaleString()} gold</span></p>
+                <p className="text-xs text-[#8190a9]">Calculated from saved attendance salary amounts minus recorded payments. Later role or salary changes do not change past earnings.</p>
+                <label title="Enter how much you paid this member. It cannot exceed their remaining earned salary." className="block text-sm text-[#91a1bc]">Amount paid (gold)<input autoFocus required type="number" min="0.01" step="any" max={paymentMember.totalSalaryPayable} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label>
                 {paymentFeedback && <p className="text-sm text-red-300" role="status">{paymentFeedback}</p>}
               </div>
               <PaymentHistory memberId={paymentMember.id} timezone={timezone} />

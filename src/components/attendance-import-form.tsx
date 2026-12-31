@@ -44,26 +44,57 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
   const [salaries, setSalaries] = useState<Salary[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState("");
   const [reviewPage, setReviewPage] = useState(1);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const requestKey = `${guildId}:${refreshVersion}:${loadAttempt}`;
+  const [loadState, setLoadState] = useState<{ requestKey: string; status: "loading" | "ready" | "error"; message?: string }>({
+    requestKey,
+    status: "loading",
+  });
+  const isDataReady = loadState.requestKey === requestKey && loadState.status === "ready";
 
   useEffect(() => {
     let active = true;
-    const supabase = createClient();
-    Promise.all([
-      supabase.from("members").select("id, display_name, guild_role_id").eq("guild_id", guildId).eq("status", "active"),
-      supabase.from("guild_roles").select("id, name").eq("guild_id", guildId).is("deleted_at", null),
-      supabase.from("role_salaries").select("guild_role_id, war_type, win_amount, lose_amount, effective_from, effective_to"),
-    ]).then(([memberResult, roleResult, salaryResult]) => {
-      if (!active) return;
-      setMembers(memberResult.data ?? []);
-      setRoles(roleResult.data ?? []);
-      setSalaries((salaryResult.data ?? []) as Salary[]);
-    });
+    async function loadSupportingData() {
+      try {
+        const supabase = createClient();
+        const [memberResult, roleResult] = await Promise.all([
+          supabase.from("members").select("id, display_name, guild_role_id").eq("guild_id", guildId).eq("status", "active"),
+          supabase.from("guild_roles").select("id, name").eq("guild_id", guildId).is("deleted_at", null),
+        ]);
+        if (memberResult.error) throw new Error(`Unable to load attendance members: ${memberResult.error.message}`);
+        if (roleResult.error) throw new Error(`Unable to load guild roles: ${roleResult.error.message}`);
+
+        const roleIds = (roleResult.data ?? []).map((role) => role.id);
+        const salaryResult = roleIds.length
+          ? await supabase.from("role_salaries")
+              .select("guild_role_id, war_type, win_amount, lose_amount, effective_from, effective_to")
+              .in("guild_role_id", roleIds)
+          : { data: [], error: null };
+        if (salaryResult.error) throw new Error(`Unable to load role salaries: ${salaryResult.error.message}`);
+        if (!active) return;
+
+        setMembers(memberResult.data ?? []);
+        setRoles(roleResult.data ?? []);
+        setSalaries((salaryResult.data ?? []) as Salary[]);
+        setLoadState({ requestKey, status: "ready" });
+      } catch (error) {
+        if (!active) return;
+        setLoadState({
+          requestKey,
+          status: "error",
+          message: error instanceof Error ? error.message : "Unable to load the supporting attendance data.",
+        });
+      }
+    }
+
+    void loadSupportingData();
     return () => {
       active = false;
     };
-  }, [guildId, refreshVersion]);
+  }, [guildId, refreshVersion, loadAttempt, requestKey]);
 
   function prepare() {
+    if (!isDataReady) return;
     setStatus("");
     const names = rawNames
       .split(/[,\n\r]+/)
@@ -86,6 +117,10 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
   }
 
   async function confirm() {
+    if (!isDataReady) {
+      setStatus("Attendance lookup data has not finished loading.");
+      return;
+    }
     if (!selectedScheduleId) {
       setStatus("Choose a schedule for this war session.");
       return;
@@ -222,6 +257,18 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
         .sort((a, b) => new Date(b.effective_from).getTime() - new Date(a.effective_from).getTime())[0];
     if (!salary) return 0;
     return warResult === "win" ? Number(salary.win_amount) : Number(salary.lose_amount);
+  }
+
+  if (!isDataReady) {
+    const loadError = loadState.requestKey === requestKey && loadState.status === "error";
+    return (
+      <section className="rounded-md border border-white/[0.09] bg-[#101d38]/90 p-5">
+        <p className="text-sm font-semibold">{loadError ? "Attendance data could not be loaded" : "Loading attendance data..."}</p>
+        {loadError
+          ? <><p className="mt-2 text-sm text-red-300" role="alert">{loadState.message}</p><button type="button" onClick={() => { setLoadState({ requestKey, status: "loading" }); setLoadAttempt((attempt) => attempt + 1); }} className="mt-4 h-10 rounded-md border border-white/[0.12] px-4 text-sm">Retry</button></>
+          : <p className="mt-2 text-sm text-[#91a1bc]" role="status">Member, role, and salary data is required before attendance can be reviewed or saved.</p>}
+      </section>
+    );
   }
 
   const unresolvedCount = entries.filter((entry) => !entry.resolved || !entry.roleId).length;

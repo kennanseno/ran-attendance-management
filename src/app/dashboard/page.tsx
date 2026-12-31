@@ -33,7 +33,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
 
   const guild = membership.guild;
   const refreshKey = firstValue(searchParams._refresh) ?? "";
-  const { memberCount, sessions, schedules, scheduleCount, attendance, payments, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
+  const { summary, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
   const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
 
   const totalSchedules = scheduleCount ?? 0;
@@ -54,31 +54,11 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
     };
   });
 
-  const cwCount = sessions?.filter((session) => session.war_type === "CW").length ?? 0;
-  const twCount = sessions?.filter((session) => session.war_type === "TW").length ?? 0;
-  const earnedSalaryByMember = new Map<string, number>();
-  for (const record of attendance ?? []) {
-    if (record.status !== "present" && record.status !== "late") continue;
-    earnedSalaryByMember.set(
-      record.member_id,
-      (earnedSalaryByMember.get(record.member_id) ?? 0) + Number(record.salary_snapshot ?? 0),
-    );
-  }
-  for (const payment of payments ?? []) {
-    earnedSalaryByMember.set(
-      payment.member_id,
-      (earnedSalaryByMember.get(payment.member_id) ?? 0) - Number(payment.amount),
-    );
-  }
-  const totalSalaryPayable = [...earnedSalaryByMember.values()]
-    .reduce((total, remaining) => total + Math.max(remaining, 0), 0);
-  const recentSessions = sessions?.filter((session) => session.status === "completed").slice(0, 5) ?? [];
-
   const metrics: Array<{ label: string; description: string; value: string; icon: typeof Users; color: string }> = [
-    { label: "Guild Members", description: "Number of active members in this guild.", value: String(memberCount ?? 0), icon: Users, color: "text-emerald-400" },
-    { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(cwCount), icon: Swords, color: "text-cyan-400" },
-    { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(twCount), icon: ShieldCheck, color: "text-fuchsia-400" },
-    { label: "Total Salary Payable", description: "Outstanding saved role-based salaries for members marked present or late, minus payments already recorded.", value: totalSalaryPayable.toLocaleString(), icon: CircleDollarSign, color: "text-amber-300" },
+    { label: "Guild Members", description: "Number of active members in this guild.", value: String(summary.memberCount), icon: Users, color: "text-emerald-400" },
+    { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(summary.cwCount), icon: Swords, color: "text-cyan-400" },
+    { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(summary.twCount), icon: ShieldCheck, color: "text-fuchsia-400" },
+    { label: "Total Salary Payable", description: "Unpaid earned salary from saved attendance snapshots, minus payments already recorded.", value: summary.totalSalaryPayable.toLocaleString(), icon: CircleDollarSign, color: "text-amber-300" },
   ];
 
   return (
@@ -94,7 +74,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
           </section>
           <section className="mt-3 grid gap-3 xl:grid-cols-2">
             <article className="app-panel min-h-52 p-4"><h2 title="Recurring CW and TW schedules configured for this guild." className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-sky-400" />Upcoming Wars</h2><UpcomingWarList schedules={upcomingSchedules} page={schedulePage} totalSchedules={totalSchedules} searchParams={searchParams} /></article>
-            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on attended members and their saved role-based salaries." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{recentSessions.length > 0 ? <div className="mt-5 space-y-3">{recentSessions.map((session) => { const sessionAttendance = attendance?.filter((record) => record.session_id === session.id && (record.status === "present" || record.status === "late")) ?? []; const sessionSalary = sessionAttendance.reduce((total, record) => total + Number(record.salary_snapshot ?? 0), 0); const sessionDate = formatDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {sessionAttendance.length} attended</span><b title="Total salary payable to members marked present or late for this session." className="text-amber-300">{sessionSalary.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
+            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on saved historical attendance amounts." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{summary.recentSessions.length > 0 ? <div className="mt-5 space-y-3">{summary.recentSessions.map((session) => { const sessionDate = formatDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {session.attended_count} attended</span><b title="Total saved salary for members marked present or late for this session." className="text-amber-300">{session.salary_total.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
           </section>
         </div>
       </main>

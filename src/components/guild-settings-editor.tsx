@@ -82,91 +82,60 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
 
   async function saveSettings() {
     if (!canManage) return;
-    setIsSaving(true);
-    setStatus("");
-    const supabase = createClient();
-
-    const { error: guildError } = await supabase.from("guilds").update({ name: name.trim(), timezone }).eq("id", guild.id);
-    if (guildError) {
-      setStatus(guildError.message);
-      setIsSaving(false);
+    const normalizedName = name.trim();
+    if (normalizedName.length < 2 || normalizedName.length > 80) {
+      setStatus("Guild name must be between 2 and 80 characters.");
+      return;
+    }
+    if (schedules.some((schedule) => schedule.end_time <= schedule.start_time)) {
+      setStatus("Each war schedule must end later than it starts.");
+      return;
+    }
+    const roleNames = roles.map((role) => role.name.trim().toLowerCase());
+    if (roles.some((role) => !role.name.trim())) {
+      setStatus("A role name is required.");
+      return;
+    }
+    if (new Set(roleNames).size !== roleNames.length) {
+      setStatus("Role names must be unique.");
+      return;
+    }
+    if (roles.some((role) =>
+      new Set(role.salaries.map((salary) => salary.war_type)).size !== role.salaries.length
+      || role.salaries.some((salary) =>
+        !Number.isFinite(salary.win_amount) || salary.win_amount < 0
+        || !Number.isFinite(salary.lose_amount) || salary.lose_amount < 0
+      )
+    )) {
+      setStatus("Each role must have one non-negative salary for each configured war type.");
       return;
     }
 
-    for (const scheduleId of deletedScheduleIds) {
-      await supabase.from("war_schedules").delete().eq("id", scheduleId).eq("guild_id", guild.id);
+    setIsSaving(true);
+    setStatus("");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("save_guild_settings", {
+        target_guild_id: guild.id,
+        guild_name: normalizedName,
+        guild_timezone: timezone,
+        schedule_changes: schedules.map((schedule) => ({ ...schedule, id: schedule.id || null })),
+        deleted_schedule_ids: deletedScheduleIds,
+        role_changes: roles.map((role) => ({ ...role, id: role.id || null })),
+        deleted_role_ids: deletedRoleIds,
+      });
+
+      if (error) throw new Error(error.message);
+
+      setDeletedScheduleIds([]);
+      setDeletedRoleIds([]);
+      setBaseline(JSON.stringify({ name: normalizedName, timezone, schedules, roles }));
+      setIsSaving(false);
+      router.replace(`/dashboard/settings?_refresh=${Date.now()}&_saved=1`, { scroll: false });
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to save guild settings.");
+      setIsSaving(false);
     }
-
-    for (const schedule of schedules) {
-      if (schedule.end_time <= schedule.start_time) {
-        setStatus("A war schedule has an end time before its start time.");
-        setIsSaving(false);
-        return;
-      }
-
-      if (schedule.id) {
-        const { error } = await supabase.from("war_schedules").update({ war_type: schedule.war_type, day_of_week: schedule.day_of_week, start_time: schedule.start_time, end_time: schedule.end_time, enabled: true }).eq("id", schedule.id).eq("guild_id", guild.id);
-        if (error) {
-          setStatus(error.message);
-          setIsSaving(false);
-          return;
-        }
-      } else {
-        const { error } = await supabase.from("war_schedules").insert({ guild_id: guild.id, war_type: schedule.war_type, day_of_week: schedule.day_of_week, start_time: schedule.start_time, end_time: schedule.end_time, enabled: true });
-        if (error) {
-          setStatus(error.message);
-          setIsSaving(false);
-          return;
-        }
-      }
-    }
-
-    for (const roleId of deletedRoleIds) {
-      await supabase.from("guild_roles").update({ deleted_at: new Date().toISOString() }).eq("id", roleId).eq("guild_id", guild.id);
-    }
-
-    for (const role of roles) {
-      if (!role.name.trim()) {
-        setStatus("A role name is required.");
-        setIsSaving(false);
-        return;
-      }
-
-      let roleId = role.id;
-      if (!roleId) {
-        const { data, error } = await supabase.from("guild_roles").insert({ guild_id: guild.id, name: role.name.trim() }).select("id").single();
-        if (error || !data) {
-          setStatus(error?.message ?? "Could not add role.");
-          setIsSaving(false);
-          return;
-        }
-        roleId = data.id;
-      } else {
-        const { error } = await supabase.from("guild_roles").update({ name: role.name.trim() }).eq("id", roleId).eq("guild_id", guild.id);
-        if (error) {
-          setStatus(error.message);
-          setIsSaving(false);
-          return;
-        }
-      }
-
-      for (const salary of role.salaries) {
-        const now = new Date().toISOString();
-        await supabase.from("role_salaries").update({ effective_to: now }).eq("guild_role_id", roleId).eq("war_type", salary.war_type).is("effective_to", null);
-        const { error } = await supabase.from("role_salaries").insert({ guild_role_id: roleId, war_type: salary.war_type, win_amount: salary.win_amount, lose_amount: salary.lose_amount, effective_from: now });
-        if (error) {
-          setStatus(error.message);
-          setIsSaving(false);
-          return;
-        }
-      }
-    }
-
-    setDeletedScheduleIds([]);
-    setDeletedRoleIds([]);
-    setBaseline(JSON.stringify({ name: name.trim(), timezone, schedules, roles }));
-    setIsSaving(false);
-    router.replace(`/dashboard/settings?_refresh=${Date.now()}&_saved=1`, { scroll: false });
   }
 
   function addSchedule() {

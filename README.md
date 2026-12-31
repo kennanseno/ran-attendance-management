@@ -56,6 +56,9 @@ Discord OAuth setup:
 - Recurring war schedules and CW/TW war sessions with start and end times
 - Attendance records with saved role and salary snapshots; re-importing a session preserves saved salary amounts while allowing attendance and role details to be updated
 - Guild roles, role-based CW/TW win/loss salaries, and member salary payments
+- Unpaid earned salary is calculated from saved attendance amounts minus recorded payments; changing a role or its salary affects future attendance, not past earnings
+- Guild settings are validated and saved atomically; attendance import is blocked if its member, role, or salary lookups fail
+- Dashboard salary and session totals are aggregated in the database rather than loading the full attendance and payment history into the application
 - Member list search and role/status filters apply automatically; member, war, attendance, upcoming schedule, payment history, role-user, invitation, and log lists are paginated
 - Owner, admin, and read-only guild membership
 - Owner/admins can create seven-day invitation links for admins or read-only users from Guild Roles; invitations can be cancelled before acceptance
