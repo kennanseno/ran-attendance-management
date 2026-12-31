@@ -269,7 +269,15 @@ function AttendanceHistory({ guildId, memberId, timezone }: {
               {history.map((session) => (
                 <li key={session.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
                   <span className="text-[#91a1bc]">{session.war_type} · {formatWarDateInTimeZone(new Date(session.starts_at), timezone)}</span>
-                  <span className="shrink-0 text-[#b9c6da]">{session.status[0].toUpperCase() + session.status.slice(1)} · {session.salary_snapshot.toLocaleString()} gold{session.war_result ? ` · ${session.war_result === "win" ? "Won" : "Lost"}` : ""}</span>
+                  <span className="flex shrink-0 items-center gap-2 text-[#b9c6da]">
+                    <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                      session.status === "present" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                        : session.status === "late" ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
+                          : session.status === "absent" ? "border-red-400/30 bg-red-400/10 text-red-300"
+                            : "border-slate-400/30 bg-slate-400/10 text-slate-300"
+                    }`}>{session.status[0].toUpperCase() + session.status.slice(1)}</span>
+                    <span>{session.salary_snapshot.toLocaleString()} gold{session.war_result ? ` · ${session.war_result === "win" ? "Won" : "Lost"}` : ""}</span>
+                  </span>
                 </li>
               ))}
             </ul>
