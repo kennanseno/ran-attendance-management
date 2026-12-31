@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { DiscordSignIn } from "@/components/discord-sign-in";
 import { AuthStatus } from "@/components/auth-status";
 import { createClient } from "@/lib/supabase/server";
@@ -38,14 +39,26 @@ const features = [
 export const instant = false;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ auth?: string; reason?: string }> }) {
+  await connection();
   const [params, supabase] = await Promise.all([searchParams, createClient()]);
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error) throw new Error(`Unable to verify current user: ${error.message}`);
-  const isAuthenticated = Boolean(user);
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  let isAuthenticated = false;
+  let verificationError: string | undefined;
+
+  if (sessionError) {
+    verificationError = "Could not check your sign-in. Please continue with Discord.";
+  } else if (session) {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError) {
+      verificationError = "Your sign-in could not be verified. Please sign in again.";
+    } else {
+      isAuthenticated = Boolean(user);
+    }
+  }
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#071126] text-[#edf4ff]">
-      <div className="px-5 pt-3"><AuthStatus auth={params.auth} reason={params.reason} /></div>
+      <div className="px-5 pt-3"><AuthStatus auth={params.auth} reason={params.reason} verificationError={verificationError} /></div>
       <nav aria-label="Main navigation" className="mx-auto flex h-[72px] max-w-7xl items-center justify-between border-b border-white/[0.07] px-5">
         <Link href="/" aria-label="Guild Ledger home" className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-md border border-sky-300/20 bg-sky-400/10 text-sky-300">
