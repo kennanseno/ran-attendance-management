@@ -39,7 +39,7 @@ export function AppNotifications({ children }: { children: ReactNode }) {
   return (
     <NotificationContext.Provider value={{ notify }}>
       {children}
-      <div className="pointer-events-none fixed right-4 top-4 z-[120] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:right-6 sm:top-6" aria-label="Notifications">
+      <div className="pointer-events-none fixed left-1/2 top-4 z-[120] flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2 sm:top-6" aria-label="Notifications">
         {notifications.map((notification) => {
           const isError = notification.type === "error";
           const Icon = isError ? CircleAlert : CircleCheck;
