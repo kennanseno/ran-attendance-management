@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { DiscordSignIn } from "@/components/discord-sign-in";
 import { AuthStatus } from "@/components/auth-status";
+import { createClient } from "@/lib/supabase/server";
 
 const features = [
   {
@@ -37,7 +38,10 @@ const features = [
 export const instant = false;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ auth?: string; reason?: string }> }) {
-  const params = await searchParams;
+  const [params, supabase] = await Promise.all([searchParams, createClient()]);
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error) throw new Error(`Unable to verify current user: ${error.message}`);
+  const isAuthenticated = Boolean(user);
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#071126] text-[#edf4ff]">
@@ -52,9 +56,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
             <span className="mt-0.5 block text-[10px] text-[#8190a9]">RAN guild operations</span>
           </span>
         </Link>
-        <a href="/dashboard" className="inline-flex h-10 items-center gap-2 rounded-md border border-white/[0.12] px-4 text-xs font-medium text-[#c1cee1] transition hover:border-sky-400/40 hover:text-white">
-          Open dashboard <ArrowRight size={14} aria-hidden="true" />
-        </a>
+        {isAuthenticated && (
+          <Link href="/dashboard" className="inline-flex h-10 items-center gap-2 rounded-md border border-white/[0.12] px-4 text-xs font-medium text-[#c1cee1] transition hover:border-sky-400/40 hover:text-white">
+            Open dashboard <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        )}
       </nav>
 
       <section className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:py-20 lg:min-h-[590px] lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:py-24">
@@ -70,7 +76,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
             One clear place to record CW and TW attendance, manage your roster, and track earned salary through payment.
           </p>
           <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-            <DiscordSignIn />
+            {isAuthenticated
+              ? <Link href="/dashboard" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#dcecff] px-5 text-sm font-semibold text-[#101d38] transition hover:bg-white">Go to dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
+              : <DiscordSignIn />}
             <a href="#how-it-works" className="inline-flex h-11 items-center gap-2 px-1 text-sm font-medium text-[#c1cee1] transition hover:text-white">
               See how it works <ArrowDown size={15} aria-hidden="true" />
             </a>
@@ -152,7 +160,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
               <p className="text-base font-semibold">Ready to make the next war easier to manage?</p>
               <p className="mt-1.5 text-sm text-[#91a1bc]">Sign in with Discord and keep your guild records together.</p>
             </div>
-            <DiscordSignIn />
+            {isAuthenticated
+              ? <Link href="/dashboard" className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-[#dcecff] px-5 text-sm font-semibold text-[#101d38] transition hover:bg-white">Go to dashboard <ArrowRight size={15} aria-hidden="true" /></Link>
+              : <DiscordSignIn />}
           </div>
         </div>
       </section>
