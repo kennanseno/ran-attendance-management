@@ -17,6 +17,31 @@ type DashboardSummary = {
   }>;
 };
 
+type DashboardInsights = {
+  attendanceRecordCount: number;
+  attendedRecordCount: number;
+  attendanceRate: number | null;
+  topSalaryPayable: Array<{
+    id: string;
+    display_name: string;
+    status: "active" | "inactive";
+    amount: number;
+  }>;
+  mostPresentMembers: Array<{
+    id: string;
+    display_name: string;
+    status: "active" | "inactive";
+    attendedCount: number;
+  }>;
+};
+
+type DashboardSessionResults = {
+  cwWins: number;
+  cwLosses: number;
+  twWins: number;
+  twLosses: number;
+};
+
 function parseDashboardSummary(value: unknown): DashboardSummary {
   if (!value || typeof value !== "object") {
     throw new Error("Dashboard summary returned an invalid response.");
@@ -67,6 +92,108 @@ function parseDashboardSummary(value: unknown): DashboardSummary {
   };
 }
 
+function parseDashboardInsights(value: unknown): DashboardInsights {
+  if (!value || typeof value !== "object") {
+    throw new Error("Dashboard insights returned an invalid response.");
+  }
+
+  const insights = value as Record<string, unknown>;
+  if (
+    typeof insights.attendanceRecordCount !== "number"
+    || !Number.isInteger(insights.attendanceRecordCount)
+    || insights.attendanceRecordCount < 0
+    || typeof insights.attendedRecordCount !== "number"
+    || !Number.isInteger(insights.attendedRecordCount)
+    || insights.attendedRecordCount < 0
+    || insights.attendedRecordCount > insights.attendanceRecordCount
+    || (insights.attendanceRate !== null
+      && (typeof insights.attendanceRate !== "number"
+        || !Number.isFinite(insights.attendanceRate)
+        || insights.attendanceRate < 0
+        || insights.attendanceRate > 100))
+    || !Array.isArray(insights.topSalaryPayable)
+    || insights.topSalaryPayable.length > 5
+    || !Array.isArray(insights.mostPresentMembers)
+    || insights.mostPresentMembers.length > 5
+  ) {
+    throw new Error("Dashboard insights returned invalid attendance or salary data.");
+  }
+
+  const topSalaryPayable = insights.topSalaryPayable.map((value): DashboardInsights["topSalaryPayable"][number] => {
+    if (!value || typeof value !== "object") {
+      throw new Error("Dashboard insights returned an invalid salary record.");
+    }
+    const member = value as Record<string, unknown>;
+    if (
+      typeof member.id !== "string"
+      || typeof member.display_name !== "string"
+      || (member.status !== "active" && member.status !== "inactive")
+      || typeof member.amount !== "number"
+      || !Number.isFinite(member.amount)
+      || member.amount <= 0
+    ) {
+      throw new Error("Dashboard insights returned an invalid salary record.");
+    }
+    return {
+      id: member.id,
+      display_name: member.display_name,
+      status: member.status,
+      amount: member.amount,
+    };
+  });
+  const mostPresentMembers = insights.mostPresentMembers.map((value): DashboardInsights["mostPresentMembers"][number] => {
+    if (!value || typeof value !== "object") {
+      throw new Error("Dashboard insights returned an invalid attendance record.");
+    }
+    const member = value as Record<string, unknown>;
+    if (
+      typeof member.id !== "string"
+      || typeof member.display_name !== "string"
+      || (member.status !== "active" && member.status !== "inactive")
+      || typeof member.attended_count !== "number"
+      || !Number.isInteger(member.attended_count)
+      || member.attended_count < 1
+    ) {
+      throw new Error("Dashboard insights returned an invalid attendance record.");
+    }
+    return {
+      id: member.id,
+      display_name: member.display_name,
+      status: member.status,
+      attendedCount: member.attended_count,
+    };
+  });
+
+  return {
+    attendanceRecordCount: insights.attendanceRecordCount,
+    attendedRecordCount: insights.attendedRecordCount,
+    attendanceRate: insights.attendanceRate as number | null,
+    topSalaryPayable,
+    mostPresentMembers,
+  };
+}
+
+function parseDashboardSessionResults(value: unknown): DashboardSessionResults {
+  if (!value || typeof value !== "object") {
+    throw new Error("Dashboard session results returned an invalid response.");
+  }
+
+  const results = value as Record<string, unknown>;
+  const countFields = ["cwWins", "cwLosses", "twWins", "twLosses"] as const;
+  for (const field of countFields) {
+    if (typeof results[field] !== "number" || !Number.isInteger(results[field]) || results[field] < 0) {
+      throw new Error(`Dashboard session results returned an invalid ${field}.`);
+    }
+  }
+
+  return {
+    cwWins: results.cwWins as number,
+    cwLosses: results.cwLosses as number,
+    twWins: results.twWins as number,
+    twLosses: results.twLosses as number,
+  };
+}
+
 export async function getDashboardSnapshot(guildId: string, schedulePage: number, refreshKey: string) {
   "use cache: private";
   cacheLife({ stale: 300 });
@@ -77,19 +204,27 @@ export async function getDashboardSnapshot(guildId: string, schedulePage: number
     { data: summary, error: summaryError },
     { data: schedules, count: scheduleCount, error: scheduleError },
     { count: totalMemberCount, error: memberCountError },
+    { data: insightsData, error: insightsError },
+    { data: sessionResultsData, error: sessionResultsError },
   ] = await Promise.all([
     supabase.rpc("get_dashboard_summary", { target_guild_id: guildId }),
     supabase.from("war_schedules").select("id, war_type, day_of_week, start_time, end_time", { count: "exact" }).eq("guild_id", guildId).eq("enabled", true).order("day_of_week").order("start_time").range((schedulePage - 1) * 10, schedulePage * 10 - 1),
     supabase.from("members").select("id", { count: "exact", head: true }).eq("guild_id", guildId),
+    supabase.rpc("get_dashboard_insights", { target_guild_id: guildId }),
+    supabase.rpc("get_dashboard_session_results", { target_guild_id: guildId }),
   ]);
 
   if (summaryError) throw new Error(`Unable to load dashboard summary: ${summaryError.message}`);
   if (scheduleError) throw new Error(`Unable to load upcoming war schedules: ${scheduleError.message}`);
   if (memberCountError) throw new Error(`Unable to load guild member count: ${memberCountError.message}`);
+  if (insightsError) throw new Error(`Unable to load dashboard insights: ${insightsError.message}`);
+  if (sessionResultsError) throw new Error(`Unable to load dashboard session results: ${sessionResultsError.message}`);
   if (totalMemberCount === null) throw new Error("Unable to load guild member count: the exact count was not returned.");
 
   return {
     summary: parseDashboardSummary(summary),
+    insights: parseDashboardInsights(insightsData),
+    sessionResults: parseDashboardSessionResults(sessionResultsData),
     totalMemberCount,
     schedules,
     scheduleCount,

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GuildShell } from "@/components/guild-shell";
 import { UpcomingWarList } from "@/components/upcoming-war-list";
 import { SnapshotRefreshControl } from "@/components/snapshot-refresh-control";
+import { AbsentMembersReview } from "@/components/absent-members-review";
 import { addDaysToDate, formatWarDateInTimeZone, formatDateTimeInTimeZone, getDateTimeInTimeZone } from "@/lib/timezone";
 import { getPageHref, getPageNumber } from "@/lib/pagination";
 import type { PaginationSearchParams } from "@/lib/pagination";
@@ -33,7 +34,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
 
   const guild = membership.guild;
   const refreshKey = firstValue(searchParams._refresh) ?? "";
-  const { summary, totalMemberCount, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
+  const { summary, insights, sessionResults, totalMemberCount, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
   const dataAsOf = formatDateTimeInTimeZone(new Date(fetchedAt), guild.timezone);
 
   const totalSchedules = scheduleCount ?? 0;
@@ -56,8 +57,8 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
 
   const metrics: Array<{ label: string; description: string; value: string; detail?: string; icon: typeof Users; color: string }> = [
     { label: "Guild Members", description: "Total members in this guild, including inactive members.", value: String(totalMemberCount), detail: `${summary.memberCount} active`, icon: Users, color: "text-emerald-400" },
-    { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(summary.cwCount), icon: Swords, color: "text-cyan-400" },
-    { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(summary.twCount), icon: ShieldCheck, color: "text-fuchsia-400" },
+    { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(summary.cwCount), detail: `${sessionResults.cwWins} wins · ${sessionResults.cwLosses} losses`, icon: Swords, color: "text-cyan-400" },
+    { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(summary.twCount), detail: `${sessionResults.twWins} wins · ${sessionResults.twLosses} losses`, icon: ShieldCheck, color: "text-fuchsia-400" },
     { label: "Total Salary Payable", description: "Unpaid earned salary from saved attendance snapshots, minus payments already recorded.", value: summary.totalSalaryPayable.toLocaleString(), icon: CircleDollarSign, color: "text-amber-300" },
   ];
 
@@ -71,6 +72,63 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
         <div className="p-4 sm:p-6">
           <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {metrics.map(({ label, description, value, detail, icon: Icon, color }) => <article key={label} className="app-panel metric-card min-h-28 p-4"><Icon size={17} className={color} /><p className="mt-5 text-2xl font-semibold">{value}</p><p title={description} className="mt-1 text-xs text-[#91a1bc]">{label}</p>{detail && <p className="mt-1 text-xs font-medium text-emerald-300">{detail}</p>}</article>)}
+          </section>
+          {membership.role !== "read_only" && <section className="mt-3"><AbsentMembersReview guildId={guild.id} timezone={guild.timezone} /></section>}
+          <section className={`mt-3 grid gap-3 ${membership.role === "read_only" ? "xl:grid-cols-2" : "xl:grid-cols-3"}`}>
+            <article className="app-panel min-h-40 p-4">
+              <h2 className="text-sm font-semibold">30-day attendance rate</h2>
+              <p className="mt-4 text-3xl font-semibold text-cyan-300">
+                {insights.attendanceRate === null ? "—" : `${insights.attendanceRate}%`}
+              </p>
+              <p className="mt-1 text-xs text-[#91a1bc]">
+                {insights.attendanceRecordCount === 0
+                  ? "No attendance records for completed wars in the last 30 days."
+                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war entries marked present or late.`}
+              </p>
+            </article>
+            {membership.role !== "read_only" && <article className="app-panel min-h-40 p-4">
+              <h2 title="Ranked by attendance marked present or late across all completed war sessions." className="text-sm font-semibold">
+                Top 5 most present members
+              </h2>
+              <p className="mt-1 text-xs text-[#8190a9]">All completed war sessions · present or late</p>
+              {insights.mostPresentMembers.length > 0
+                ? <ol className="mt-3 space-y-2">
+                  {insights.mostPresentMembers.map((member, index) => (
+                    <li key={member.id} className="flex items-center justify-between gap-3 border-b border-white/[0.06] pb-2 text-xs last:border-0">
+                      <span className="min-w-0 truncate text-[#b9c6da]">
+                        <span className="mr-2 text-[#8190a9]">{index + 1}.</span>
+                        {member.display_name}
+                        {member.status === "inactive" && <span className="ml-2 text-[#8190a9]">(Inactive)</span>}
+                      </span>
+                      <strong className="shrink-0 text-emerald-300">
+                        {member.attendedCount} {member.attendedCount === 1 ? "war" : "wars"}
+                      </strong>
+                    </li>
+                  ))}
+                </ol>
+                : <p className="mt-4 text-xs text-[#8190a9]">No attendance in completed war sessions yet.</p>}
+            </article>}
+            <article className="app-panel min-h-40 p-4">
+              <h2 title="Based on saved attendance salary amounts minus recorded payments, including inactive members." className="flex items-center gap-2 text-sm font-semibold">
+                <CircleDollarSign size={15} className="text-amber-300" />
+                Top 5 unpaid salary balances
+              </h2>
+              <p className="mt-1 text-xs text-[#8190a9]">Saved attendance earnings minus recorded payments.</p>
+              {insights.topSalaryPayable.length > 0
+                ? <ol className="mt-3 space-y-2">
+                  {insights.topSalaryPayable.map((member, index) => (
+                    <li key={member.id} className="flex items-center justify-between gap-3 border-b border-white/[0.06] pb-2 text-xs last:border-0">
+                      <span className="min-w-0 truncate text-[#b9c6da]">
+                        <span className="mr-2 text-[#8190a9]">{index + 1}.</span>
+                        {member.display_name}
+                        {member.status === "inactive" && <span className="ml-2 text-[#8190a9]">(Inactive)</span>}
+                      </span>
+                      <strong className="shrink-0 text-amber-300">{member.amount.toLocaleString()} gold</strong>
+                    </li>
+                  ))}
+                </ol>
+                : <p className="mt-4 text-xs text-[#8190a9]">No unpaid salary balances.</p>}
+            </article>
           </section>
           <section className="mt-3 grid gap-3 xl:grid-cols-2">
             <article className="app-panel min-h-52 p-4"><h2 title="Recurring CW and TW schedules configured for this guild." className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-sky-400" />Upcoming Wars</h2><UpcomingWarList schedules={upcomingSchedules} page={schedulePage} totalSchedules={totalSchedules} searchParams={searchParams} /></article>
