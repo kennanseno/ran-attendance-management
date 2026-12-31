@@ -2,19 +2,19 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 
 const timezones = ["Asia/Manila", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Tokyo", "Asia/Seoul", "UTC"];
 
 export function GuildSettingsForm({ guild }: { guild: { id: string; name: string; timezone: string } }) {
+  const { notify } = useAppNotifications();
   const [name, setName] = useState(guild.name);
   const [timezone, setTimezone] = useState(guild.timezone);
-  const [status, setStatus] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   async function saveGeneral(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsLoading(true);
-    setStatus("");
 
     const supabase = createClient();
     const { error } = await supabase
@@ -22,7 +22,7 @@ export function GuildSettingsForm({ guild }: { guild: { id: string; name: string
       .update({ name: name.trim(), timezone })
       .eq("id", guild.id);
 
-    setStatus(error ? error.message : "Guild settings saved.");
+    notify(error ? error.message : "Guild settings saved.", error ? "error" : "success");
     setIsLoading(false);
   }
 
@@ -38,7 +38,6 @@ export function GuildSettingsForm({ guild }: { guild: { id: string; name: string
           {timezones.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
       </label>
-      {status && <p className="text-xs text-sky-300" role="status">{status}</p>}
       <button type="submit" disabled={isLoading} className="h-10 rounded-md bg-[#dcecff] px-4 text-xs font-semibold text-[#101d38] disabled:opacity-70">{isLoading ? "Saving…" : "Save settings"}</button>
     </form>
   );

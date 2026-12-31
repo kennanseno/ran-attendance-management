@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 
 const timezones = [
   "Asia/Manila",
@@ -15,39 +16,41 @@ const timezones = [
 
 export function CreateGuildForm() {
   const router = useRouter();
+  const { notify } = useAppNotifications();
   const [name, setName] = useState("");
   const [timezone, setTimezone] = useState("Asia/Manila");
-  const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
 
     if (name.trim().length < 2) {
-      setError("Guild name must be at least 2 characters.");
+      notify("Guild name must be at least 2 characters.", "error");
       return;
     }
 
     setIsLoading(true);
-    const supabase = createClient();
-    const { error: rpcError } = await supabase.rpc("create_guild", {
-      guild_name: name.trim(),
-      guild_timezone: timezone,
-    });
+    try {
+      const supabase = createClient();
+      const { error: rpcError } = await supabase.rpc("create_guild", {
+        guild_name: name.trim(),
+        guild_timezone: timezone,
+      });
 
-    if (rpcError) {
-      setError(
+      if (rpcError) throw new Error(
         rpcError.message.includes("A guild with this name already exists")
           ? "A guild with this name already exists. Choose a different name."
           : rpcError.message,
       );
-      setIsLoading(false);
-      return;
-    }
 
-    router.push("/dashboard");
-    router.refresh();
+      notify("Guild created.");
+      router.push("/dashboard");
+      router.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to create guild.";
+      notify(message, "error");
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -75,8 +78,6 @@ export function CreateGuildForm() {
           {timezones.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
       </label>
-
-      {error && <p role="alert" className="rounded border border-red-400/20 bg-red-400/[0.07] px-3 py-2 text-xs text-red-300">{error}</p>}
 
       <button
         type="submit"

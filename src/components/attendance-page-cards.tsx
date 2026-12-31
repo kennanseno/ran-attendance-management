@@ -21,14 +21,11 @@ type AttendancePageCardsProps = Omit<AttendanceImportFormProps, "refreshVersion"
 export function AttendancePageCards(props: AttendancePageCardsProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [saveSummary, setSaveSummary] = useState<{ existing_session: boolean; added_count: number; updated_count: number; skipped_count: number } | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
-    function closeImportModal(event: Event) {
+    function closeImportModal() {
       setOpen(false);
-      const detail = (event as CustomEvent<{ existing_session: boolean; added_count: number; updated_count: number; skipped_count: number }>).detail;
-      setSaveSummary(detail);
       setRefreshVersion((version) => version + 1);
       router.refresh();
     }
@@ -63,36 +60,6 @@ export function AttendancePageCards(props: AttendancePageCardsProps) {
         ) : <p className="rounded-md border border-dashed border-white/[0.09] p-6 text-sm text-[#91a1bc]">No attendance sessions recorded yet.</p>}
         <ServerPaginationControls pathname="/dashboard/attendance" searchParams={props.searchParams} page={props.page} pageSize={PAGE_SIZE} totalItems={props.totalSessions} />
       </section>
-
-      {saveSummary && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
-          <div className="app-panel w-full max-w-md p-5" role="dialog" aria-modal="true" aria-labelledby="attendance-result-title">
-            <h2 id="attendance-result-title" className="text-base font-semibold text-emerald-300">
-              {saveSummary.existing_session ? "Existing session updated" : "Attendance session recorded"}
-            </h2>
-            <p className="mt-2 text-sm leading-5 text-[#91a1bc]">
-              Counts are attendance records, not new player names. Existing records keep their saved Gold; changed records only reflect attendance or role updates.
-            </p>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <div className="rounded-md border border-white/[0.07] p-3">
-                <p title="Attendance records created by this import." className="text-xl font-semibold">{saveSummary.added_count}</p>
-                <p title="Attendance records created by this import." className="mt-1 text-xs text-[#91a1bc]">New records</p>
-              </div>
-              <div className="rounded-md border border-white/[0.07] p-3">
-                <p title="Existing attendance records changed because attendance or role differed." className="text-xl font-semibold">{saveSummary.updated_count}</p>
-                <p title="Existing records changed because attendance or role differed." className="mt-1 text-xs text-[#91a1bc]">Changed records</p>
-              </div>
-              <div className="rounded-md border border-white/[0.07] p-3">
-                <p title="Existing attendance records that already matched the imported attendance and role." className="text-xl font-semibold">{saveSummary.skipped_count}</p>
-                <p title="Existing attendance records that already matched the imported attendance and role." className="mt-1 text-xs text-[#91a1bc]">Unchanged records</p>
-              </div>
-            </div>
-            <div className="mt-5 flex justify-end">
-              <button type="button" onClick={() => setSaveSummary(null)} className="h-10 rounded-md bg-[#dcecff] px-5 text-sm font-semibold text-[#101d40]">OK</button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {props.canManage && open && createPortal(
         <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/80 px-4 backdrop-blur-md">

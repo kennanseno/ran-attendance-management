@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 import { PaginationControls } from "@/components/pagination-controls";
 import { addDaysToDate, getDateInTimeZone, getDateTimeInTimeZone, getSundayOfWeek, zonedDateTimeToIso } from "@/lib/timezone";
 
@@ -31,6 +32,7 @@ function editDistance(a: string, b: string) {
 }
 
 export function AttendanceImportForm({ guildId, timezone, schedules, sessions, refreshVersion }: AttendanceImportFormProps) {
+  const { notify } = useAppNotifications();
   const [rawNames, setRawNames] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -40,13 +42,12 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("19:00");
   const [endTime, setEndTime] = useState("21:00");
-  const [status, setStatus] = useState("");
   const [salaries, setSalaries] = useState<Salary[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState("");
   const [reviewPage, setReviewPage] = useState(1);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const requestKey = `${guildId}:${refreshVersion}:${loadAttempt}`;
-  const [loadState, setLoadState] = useState<{ requestKey: string; status: "loading" | "ready" | "error"; message?: string }>({
+  const [loadState, setLoadState] = useState<{ requestKey: string; status: "loading" | "ready" | "error" }>({
     requestKey,
     status: "loading",
   });
@@ -82,8 +83,8 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
         setLoadState({
           requestKey,
           status: "error",
-          message: error instanceof Error ? error.message : "Unable to load the supporting attendance data.",
         });
+        notify(error instanceof Error ? error.message : "Unable to load the supporting attendance data.", "error");
       }
     }
 
@@ -91,11 +92,10 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
     return () => {
       active = false;
     };
-  }, [guildId, refreshVersion, loadAttempt, requestKey]);
+  }, [guildId, refreshVersion, loadAttempt, requestKey, notify]);
 
   function prepare() {
     if (!isDataReady) return;
-    setStatus("");
     const names = rawNames
       .split(/[,\n\r]+/)
       .map(normalize)
@@ -118,23 +118,23 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
 
   async function confirm() {
     if (!isDataReady) {
-      setStatus("Attendance lookup data has not finished loading.");
+      notify("Attendance lookup data has not finished loading.", "error");
       return;
     }
     if (!selectedScheduleId) {
-      setStatus("Choose a schedule for this war session.");
+      notify("Choose a schedule for this war session.", "error");
       return;
     }
     if (!date) {
-      setStatus("Select the war date.");
+      notify("Select the war date.", "error");
       return;
     }
     if (entries.length === 0) {
-      setStatus("Enter at least one player name before confirming.");
+      notify("Enter and review at least one player name before confirming.", "error");
       return;
     }
     if (entries.some((entry) => !entry.resolved || !entry.roleId)) {
-      setStatus("Assign a role to every new member.");
+      notify("Assign a role to every new member.", "error");
       return;
     }
 
@@ -144,50 +144,59 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
       startsAt = zonedDateTimeToIso(date, startTime, timezone);
       endsAt = zonedDateTimeToIso(date, endTime, timezone);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Could not convert the war time using the guild timezone.");
+      notify(error instanceof Error ? error.message : "Could not convert the war time using the guild timezone.", "error");
       return;
     }
 
     if (new Date(endsAt) <= new Date(startsAt)) {
-      setStatus("End time must be after start time.");
+      notify("End time must be after start time.", "error");
       return;
     }
 
-    const supabase = createClient();
-    const absentEntries = absentMembers.map((member) => ({
-      name: member.display_name,
-      member_id: member.id,
-      role_id: member.guild_role_id,
-      status: "absent",
-    }));
-    const { data: result, error } = await supabase.rpc("import_war_attendance", {
-      target_guild_id: guildId,
-      input_war_type: warType,
-      session_starts_at: startsAt,
-      session_ends_at: endsAt,
-      war_result: warResult,
-      entries: [
-        ...entries.map((entry) => ({
-          name: entry.name,
-          member_id: entry.memberId,
-          role_id: entry.roleId,
-          status: entry.status,
-        })),
-        ...absentEntries,
-      ],
-    });
-
-    if (error) {
-      setStatus(error.message);
+    let result: unknown;
+    try {
+      const supabase = createClient();
+      const absentEntries = absentMembers.map((member) => ({
+        name: member.display_name,
+        member_id: member.id,
+        role_id: member.guild_role_id,
+        status: "absent",
+      }));
+      const response = await supabase.rpc("import_war_attendance", {
+        target_guild_id: guildId,
+        input_war_type: warType,
+        session_starts_at: startsAt,
+        session_ends_at: endsAt,
+        war_result: warResult,
+        entries: [
+          ...entries.map((entry) => ({
+            name: entry.name,
+            member_id: entry.memberId,
+            role_id: entry.roleId,
+            status: entry.status,
+          })),
+          ...absentEntries,
+        ],
+      });
+      if (response.error) throw new Error(response.error.message);
+      result = response.data;
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to record attendance.", "error");
       return;
     }
 
     const summary = result as { existing_session?: boolean; added_count?: number; updated_count?: number; skipped_count?: number } | null;
+    const addedCount = summary?.added_count ?? entries.length;
+    const updatedCount = summary?.updated_count ?? 0;
+    const skippedCount = summary?.skipped_count ?? 0;
+    notify(
+      `${summary?.existing_session ? "Attendance session updated" : "Attendance session recorded"}: ${addedCount} new, ${updatedCount} changed, ${skippedCount} unchanged.`,
+    );
     window.dispatchEvent(new CustomEvent("attendance-session-saved", { detail: {
       existing_session: Boolean(summary?.existing_session),
-      added_count: summary?.added_count ?? entries.length,
-      updated_count: summary?.updated_count ?? 0,
-      skipped_count: summary?.skipped_count ?? 0,
+      added_count: addedCount,
+      updated_count: updatedCount,
+      skipped_count: skippedCount,
     } }));
   }
 
@@ -265,7 +274,7 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
       <section className="rounded-md border border-white/[0.09] bg-[#101d38]/90 p-5">
         <p className="text-sm font-semibold">{loadError ? "Attendance data could not be loaded" : "Loading attendance data..."}</p>
         {loadError
-          ? <><p className="mt-2 text-sm text-red-300" role="alert">{loadState.message}</p><button type="button" onClick={() => { setLoadState({ requestKey, status: "loading" }); setLoadAttempt((attempt) => attempt + 1); }} className="mt-4 h-10 rounded-md border border-white/[0.12] px-4 text-sm">Retry</button></>
+          ? <><p className="mt-2 text-sm text-[#91a1bc]">Check your connection, then retry loading the lookup data.</p><button type="button" onClick={() => { setLoadState({ requestKey, status: "loading" }); setLoadAttempt((attempt) => attempt + 1); }} className="mt-4 h-10 rounded-md border border-white/[0.12] px-4 text-sm">Retry</button></>
           : <p className="mt-2 text-sm text-[#91a1bc]" role="status">Member, role, and salary data is required before attendance can be reviewed or saved.</p>}
       </section>
     );
@@ -318,7 +327,6 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
         <PaginationControls page={currentReviewPage} pageSize={REVIEW_PAGE_SIZE} totalItems={entries.length} onPageChange={setReviewPage} />
         <div className="mt-4 rounded-md border border-white/[0.07] p-3"><p title="Existing attendance keeps its saved Gold snapshot; new attendance uses the applicable role salary." className="text-xs text-[#91a1bc]">Estimated payroll</p><p className="mt-2 text-lg font-semibold text-emerald-300">{payrollPreview.toLocaleString()} gold</p>{selectedSession && <p className="mt-1 text-[11px] text-[#8190a9]">Existing attendance keeps its saved Gold; new records use the applicable role salary.</p>}</div>
         {absentMembers.length > 0 && <div className="mt-3 rounded-md border border-amber-400/20 bg-amber-400/[0.04] p-3"><p title="Active members not listed as attending. They will be saved with absent status." className="mb-2 text-xs font-medium text-amber-300">Absent roster preview</p><p className="text-xs leading-6 text-[#b9c6da]">{absentMembers.map((member) => member.display_name).join(", ")}</p></div>}
-        {status && <p className="mt-4 text-sm text-sky-300" role="status">{status}</p>}
         {(!selectedScheduleId || unresolvedCount > 0 || entries.length === 0) && <p className="mt-4 text-xs text-amber-300">{!selectedScheduleId ? "Choose a current or last-week schedule." : entries.length === 0 ? "Enter and review player names." : `Resolve ${unresolvedCount} unresolved name${unresolvedCount === 1 ? "" : "s"}.`}</p>}
         <button type="button" onClick={confirm} disabled={unresolvedCount > 0 || !selectedScheduleId || entries.length === 0} className="mt-4 h-10 rounded-md bg-[#dcecff] px-4 text-xs font-semibold text-[#101d38] disabled:cursor-not-allowed disabled:opacity-50">Confirm and record</button>
       </section>}

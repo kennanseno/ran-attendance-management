@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 
 const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -16,22 +17,19 @@ type Schedule = {
 };
 
 export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: string; initialSchedules: Schedule[] }) {
+  const { notify } = useAppNotifications();
   const [schedules, setSchedules] = useState(initialSchedules);
   const [draft, setDraft] = useState<Schedule | null>(null);
-  const [status, setStatus] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [savedId, setSavedId] = useState<string | null>(null);
 
   async function saveSchedule(schedule: Schedule) {
-    setStatus("");
     if (schedule.end_time <= schedule.start_time) {
       setSavingId(null);
-      setStatus("End time must be after start time.");
+      notify("End time must be after start time.", "error");
       return;
     }
 
     setSavingId(schedule.id);
-    setSavedId(null);
     const supabase = createClient();
     const { error } = await supabase.from("war_schedules").update({
       war_type: schedule.war_type,
@@ -43,11 +41,10 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
 
     setSavingId(null);
     if (error) {
-      setStatus(error.message);
+      notify(error.message, "error");
       return;
     }
-    setSavedId(schedule.id);
-    setStatus("Changes saved.");
+    notify("War schedule saved.");
   }
 
   async function deleteSchedule(scheduleId: string) {
@@ -55,11 +52,11 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
     const supabase = createClient();
     const { error } = await supabase.from("war_schedules").delete().eq("id", scheduleId).eq("guild_id", guildId);
     if (error) {
-      setStatus(error.message);
+      notify(error.message, "error");
       return;
     }
     setSchedules((current) => current.filter((schedule) => schedule.id !== scheduleId));
-    setStatus("War schedule deleted.");
+    notify("War schedule deleted.");
   }
 
   function patchAndSaveSchedule(scheduleId: string, patch: Partial<Schedule>) {
@@ -72,7 +69,6 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
   }
 
   async function saveAllSchedules() {
-    setStatus("");
     for (const schedule of schedules) {
       await saveSchedule(schedule);
       if (schedule.end_time <= schedule.start_time) return;
@@ -80,10 +76,9 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
   }
 
   async function addSchedule() {
-    setStatus("");
     if (!draft) return;
     if (draft.end_time <= draft.start_time) {
-      setStatus("End time must be after start time.");
+      notify("End time must be after start time.", "error");
       return;
     }
 
@@ -98,13 +93,13 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
     }).select("id, war_type, day_of_week, start_time, end_time, enabled").single();
 
     if (error) {
-      setStatus(error.message);
+      notify(error.message, "error");
       return;
     }
 
     setSchedules((current) => [...current, data]);
     setDraft(null);
-    setStatus("War schedule added.");
+    notify("War schedule added.");
   }
 
   return (
@@ -112,7 +107,7 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
       <div className="flex min-h-11 items-center justify-between gap-3" aria-live="polite">
         <p className="text-sm text-[#91a1bc]">Changes save automatically or use Save changes.</p>
         <button type="button" onClick={saveAllSchedules} className="h-10 rounded-md border border-sky-400/25 px-4 text-sm text-sky-300">Save changes</button>
-        {status && <p className="rounded-md border border-sky-400/20 bg-sky-400/[0.06] px-3 py-1.5 text-sm text-sky-300" role="status">{savingId ? "Saving changes…" : status}</p>}
+        {savingId && <p className="text-xs text-[#91a1bc]" role="status">Saving changes…</p>}
       </div>
 
       <div className="overflow-x-auto rounded-md border border-white/[0.09]">
@@ -133,7 +128,7 @@ export function EditableWarSchedules({ guildId, initialSchedules }: { guildId: s
                 <td className="p-2"><select aria-label="War day" title="The weekday on which this recurring war is scheduled." value={schedule.day_of_week} onChange={(event) => patchAndSaveSchedule(schedule.id, { day_of_week: Number(event.target.value) })} className="h-11 w-36 rounded-md border border-white/[0.11] bg-[#09142b] pl-3 pr-8">{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></td>
                 <td className="p-2"><input aria-label="War start time" title="Scheduled local start time for this war." type="time" value={schedule.start_time} onChange={(event) => patchAndSaveSchedule(schedule.id, { start_time: event.target.value })} className="h-11 w-32 rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-white" /></td>
                 <td className="p-2"><input aria-label="War end time" title="Scheduled local end time for this war; it must be later than the start." type="time" value={schedule.end_time} onChange={(event) => patchAndSaveSchedule(schedule.id, { end_time: event.target.value })} className="h-11 w-32 rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-white" /></td>
-                <td className="p-2"><div className="flex items-center justify-end gap-2">{savedId === schedule.id && <span className="text-xs text-emerald-300">Saved</span>}<button type="button" aria-label="Delete schedule" onClick={() => deleteSchedule(schedule.id)} className="grid size-9 place-items-center rounded-md border border-red-400/25 text-red-300"><X size={16} /></button></div></td>
+                <td className="p-2"><div className="flex items-center justify-end gap-2"><button type="button" aria-label="Delete schedule" onClick={() => deleteSchedule(schedule.id)} className="grid size-9 place-items-center rounded-md border border-red-400/25 text-red-300"><X size={16} /></button></div></td>
               </tr>
             ))}
 

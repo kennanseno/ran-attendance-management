@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 import { GuildShell, type GuildAccessRole } from "@/components/guild-shell";
 import { PaginationControls } from "@/components/pagination-controls";
 import type { AvailableGuild } from "@/lib/guild-context";
@@ -24,15 +25,15 @@ export type EditableRole = {
   salaries: Array<{ war_type: "CW" | "TW"; win_amount: number; lose_amount: number }>;
 };
 
-export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules, roles: initialRoles, accessRole, initialStatus }: {
+export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules, roles: initialRoles, accessRole }: {
   guild: { id: string; name: string; timezone: string };
   guilds: AvailableGuild[];
   schedules: EditableSchedule[];
   roles: EditableRole[];
   accessRole: GuildAccessRole;
-  initialStatus: string;
 }) {
   const router = useRouter();
+  const { notify } = useAppNotifications();
   const [name, setName] = useState(guild.name);
   const [timezone, setTimezone] = useState(guild.timezone);
   const [schedules, setSchedules] = useState(initialSchedules);
@@ -41,7 +42,6 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
   const [rolePage, setRolePage] = useState(1);
   const [deletedScheduleIds, setDeletedScheduleIds] = useState<string[]>([]);
   const [deletedRoleIds, setDeletedRoleIds] = useState<string[]>([]);
-  const [status, setStatus] = useState(initialStatus);
   const [isSaving, setIsSaving] = useState(false);
   const canManage = accessRole !== "read_only";
 
@@ -84,20 +84,20 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
     if (!canManage) return;
     const normalizedName = name.trim();
     if (normalizedName.length < 2 || normalizedName.length > 80) {
-      setStatus("Guild name must be between 2 and 80 characters.");
+      notify("Guild name must be between 2 and 80 characters.", "error");
       return;
     }
     if (schedules.some((schedule) => schedule.end_time <= schedule.start_time)) {
-      setStatus("Each war schedule must end later than it starts.");
+      notify("Each war schedule must end later than it starts.", "error");
       return;
     }
     const roleNames = roles.map((role) => role.name.trim().toLowerCase());
     if (roles.some((role) => !role.name.trim())) {
-      setStatus("A role name is required.");
+      notify("A role name is required.", "error");
       return;
     }
     if (new Set(roleNames).size !== roleNames.length) {
-      setStatus("Role names must be unique.");
+      notify("Role names must be unique.", "error");
       return;
     }
     if (roles.some((role) =>
@@ -107,12 +107,11 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
         || !Number.isFinite(salary.lose_amount) || salary.lose_amount < 0
       )
     )) {
-      setStatus("Each role must have one non-negative salary for each configured war type.");
+      notify("Each role must have one non-negative salary for each configured war type.", "error");
       return;
     }
 
     setIsSaving(true);
-    setStatus("");
     try {
       const supabase = createClient();
       const { error } = await supabase.rpc("save_guild_settings", {
@@ -131,9 +130,11 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
       setDeletedRoleIds([]);
       setBaseline(JSON.stringify({ name: normalizedName, timezone, schedules, roles }));
       setIsSaving(false);
-      router.replace(`/dashboard/settings?_refresh=${Date.now()}&_saved=1`, { scroll: false });
+      notify("Guild settings saved.");
+      router.replace(`/dashboard/settings?_refresh=${Date.now()}`, { scroll: false });
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to save guild settings.");
+      const message = error instanceof Error ? error.message : "Unable to save guild settings.";
+      notify(message, "error");
       setIsSaving(false);
     }
   }
@@ -173,8 +174,6 @@ export function GuildSettingsEditor({ guild, guilds, schedules: initialSchedules
       <main className="page-enter min-h-screen p-4 pb-28 text-[#edf4ff] sm:p-6">
         <div className="mx-auto max-w-6xl">
           <header className="mb-5"><p className="text-lg font-semibold">Guild Settings</p><p className="mt-1 text-sm text-[#91a1bc]">Timezone, war schedules, roles, and salaries</p></header>
-
-          {status && <p className="mb-4 rounded-md border border-sky-400/20 bg-sky-400/[0.06] px-4 py-3 text-sm text-sky-300" role="status">{status}</p>}
 
           <section className="space-y-4">
             <article className="app-panel p-5 sm:p-6"><h2 className="mb-5 text-base font-semibold">General</h2><div className="grid gap-4 md:grid-cols-2"><label title="The name displayed throughout the app for this guild." className="text-sm text-[#91a1bc]">Guild name<input title="The name displayed throughout the app for this guild." value={name} onChange={(event) => setName(event.target.value)} maxLength={80} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label><label title="Controls the timezone used for war dates and times throughout the app." className="text-sm text-[#91a1bc]">App timezone<select title="Controls the timezone used for war dates and times throughout the app." value={timezone} onChange={(event) => setTimezone(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white">{timezones.map((value) => <option key={value} value={value}>{value}</option>)}</select></label></div></article>

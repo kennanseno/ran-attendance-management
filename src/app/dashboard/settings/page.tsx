@@ -18,7 +18,6 @@ export default async function GuildSettingsPage({ searchParams: searchParamsProm
   if (!membership) redirect("/guilds/new");
   const guild = membership.guild;
   const refreshKey = Array.isArray(searchParams._refresh) ? searchParams._refresh[0] : searchParams._refresh ?? "";
-  const justSaved = searchParams._saved === "1";
   const { schedules, roles } = await getGuildSettingsSnapshot(guild.id, refreshKey);
 
   const editableRoles = (roles ?? []).map((role) => ({
@@ -35,7 +34,6 @@ export default async function GuildSettingsPage({ searchParams: searchParamsProm
       guild={guild}
       guilds={guilds}
       accessRole={membership.role}
-      initialStatus={justSaved ? "All guild settings saved." : ""}
       schedules={(schedules ?? []).map((schedule) => ({
         id: schedule.id,
         war_type: schedule.war_type,

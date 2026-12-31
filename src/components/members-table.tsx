@@ -9,6 +9,7 @@ import { PaginationControls } from "@/components/pagination-controls";
 import { ServerPaginationControls } from "@/components/server-pagination-controls";
 import { getPageHref, type PaginationSearchParams } from "@/lib/pagination";
 import { formatDateTimeInTimeZone } from "@/lib/timezone";
+import { useAppNotifications } from "@/components/app-notifications";
 
 const PAGE_SIZE = 10;
 
@@ -58,6 +59,7 @@ function PaymentHistory({ memberId, timezone }: {
   memberId: string;
   timezone: string;
 }) {
+  const { notify } = useAppNotifications();
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<{
     key: string;
@@ -80,9 +82,13 @@ function PaymentHistory({ memberId, timezone }: {
 
         if (!active) return;
         if (historyError) {
-          setResult({ key: requestKey, error: `Unable to load payment history: ${historyError.message}` });
+          const message = `Unable to load payment history: ${historyError.message}`;
+          setResult({ key: requestKey, error: message });
+          notify(message, "error");
         } else if (!isPaymentHistoryPage(data)) {
-          setResult({ key: requestKey, error: "Unable to load payment history: the server returned an invalid page." });
+          const message = "Unable to load payment history: the server returned an invalid page.";
+          setResult({ key: requestKey, error: message });
+          notify(message, "error");
         } else {
           setResult({
             key: requestKey,
@@ -100,7 +106,9 @@ function PaymentHistory({ memberId, timezone }: {
       } catch (error) {
         if (active) {
           const message = error instanceof Error ? error.message : "Unexpected error";
-          setResult({ key: requestKey, error: `Unable to load payment history: ${message}` });
+          const errorMessage = `Unable to load payment history: ${message}`;
+          setResult({ key: requestKey, error: errorMessage });
+          notify(errorMessage, "error");
         }
       }
     }
@@ -109,7 +117,7 @@ function PaymentHistory({ memberId, timezone }: {
     return () => {
       active = false;
     };
-  }, [memberId, page, requestKey]);
+  }, [memberId, page, requestKey, notify]);
 
   const currentResult = result?.key === requestKey ? result : null;
   const history = currentResult?.history ?? { totalCount: 0, totalPaid: 0, payments: [] };
@@ -118,10 +126,10 @@ function PaymentHistory({ memberId, timezone }: {
     <section className="mt-6 border-t border-white/[0.08] pt-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">Payment history</h3>
-        <p className="text-xs text-[#91a1bc]">Total paid: <span className="font-semibold text-emerald-300">{history.totalPaid.toLocaleString()} gold</span></p>
+        <p className="text-xs text-[#91a1bc]">Total paid: <span className="font-semibold text-emerald-300">{currentResult?.error ? "Unavailable" : `${history.totalPaid.toLocaleString()} gold`}</span></p>
       </div>
       {currentResult?.error
-      ? <p className="mt-3 text-sm text-red-300" role="status">{currentResult.error}</p>
+      ? null
       : !currentResult
           ? <p className="mt-3 text-sm text-[#8190a9]">Loading payment history…</p>
           : history.totalCount > 0
@@ -166,6 +174,7 @@ export function MembersTable({
   searchParams: PaginationSearchParams;
   canManage: boolean;
 }) {
+  const { notify } = useAppNotifications();
   const router = useRouter();
   const pathname = usePathname();
   const currentSearchParams = useSearchParams();
@@ -174,11 +183,9 @@ export function MembersTable({
   const [selected, setSelected] = useState<MemberRow | null>(null);
   const [roleId, setRoleId] = useState("");
   const [status, setStatus] = useState<MemberRow["status"]>("active");
-  const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
   const [paymentMember, setPaymentMember] = useState<MemberRow | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentFeedback, setPaymentFeedback] = useState("");
   const [savingPayment, setSavingPayment] = useState(false);
 
   function refreshMemberList() {
@@ -262,31 +269,32 @@ export function MembersTable({
     setSelected(member);
     setRoleId(member.guild_role_id ?? "");
     setStatus(member.status);
-    setFeedback("");
   }
 
   async function saveMember() {
     if (!selected || !canManage) return;
     setSaving(true);
-    setFeedback("");
 
-    const supabase = createClient();
-    const after = { guild_role_id: roleId || null, status };
+    try {
+      const supabase = createClient();
+      const after = { guild_role_id: roleId || null, status };
+      const { error } = await supabase
+        .from("members")
+        .update(after)
+        .eq("id", selected.id)
+        .eq("guild_id", guildId);
 
-    const { error } = await supabase
-      .from("members")
-      .update(after)
-      .eq("id", selected.id)
-      .eq("guild_id", guildId);
-
-    if (error) {
-      setFeedback(error.message);
+      if (error) throw new Error(error.message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to save member changes.";
+      notify(message, "error");
       setSaving(false);
       return;
     }
 
     setSelected(null);
     setSaving(false);
+    notify("Member changes saved.");
     refreshMemberList();
   }
 
@@ -296,27 +304,31 @@ export function MembersTable({
 
     const amount = Number(paymentAmount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > paymentMember.totalSalaryPayable) {
-      setPaymentFeedback("Enter an amount greater than zero and no more than the unpaid earned salary.");
+      notify("Enter an amount greater than zero and no more than the unpaid earned salary.", "error");
       return;
     }
 
     setSavingPayment(true);
-    setPaymentFeedback("");
-    const supabase = createClient();
-    const { data: remainingAmount, error } = await supabase.rpc("record_member_salary_payment", {
-      target_member_id: paymentMember.id,
-      payment_amount: amount,
-    });
-
-    if (error) {
-      setPaymentFeedback(error.message);
+    let remainingAmount: number | null;
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("record_member_salary_payment", {
+        target_member_id: paymentMember.id,
+        payment_amount: amount,
+      });
+      if (error) throw new Error(error.message);
+      remainingAmount = data;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to record this salary payment.";
+      notify(message, "error");
       setSavingPayment(false);
       return;
     }
 
     const remaining = Number(remainingAmount);
     if (!Number.isFinite(remaining)) {
-      setPaymentFeedback("Payment was recorded, but the updated payable total could not be read. Refresh the page to see the balance.");
+      const message = "Payment was recorded, but the updated payable total could not be read. Refresh the page to see the balance.";
+      notify(message, "error");
       setSavingPayment(false);
       return;
     }
@@ -325,6 +337,7 @@ export function MembersTable({
     setPaymentMember(null);
     setPaymentAmount("");
     setSavingPayment(false);
+    notify("Salary payment recorded.");
   }
 
   return (
@@ -355,7 +368,7 @@ export function MembersTable({
                 <td className="px-4 py-3 text-right text-emerald-300">{member.totalSalaryPayable.toLocaleString()}</td>
                 {canManage && <td className="px-4 py-3 text-right" onClick={(event) => event.stopPropagation()}>
                   {member.totalSalaryPayable > 0
-                    ? <button type="button" onClick={() => { setPaymentMember(member); setPaymentAmount(""); setPaymentFeedback(""); }} className="h-9 rounded-md border border-emerald-400/25 px-3 text-xs font-medium text-emerald-200 transition hover:bg-emerald-400/10">Record payment</button>
+                    ? <button type="button" onClick={() => { setPaymentMember(member); setPaymentAmount(""); }} className="h-9 rounded-md border border-emerald-400/25 px-3 text-xs font-medium text-emerald-200 transition hover:bg-emerald-400/10">Record payment</button>
                     : <span className="text-[#687995]">—</span>}
                 </td>}
               </tr>
@@ -381,7 +394,6 @@ export function MembersTable({
                   <label title="Active members are available for attendance. Inactive members are kept for history." className="block text-sm text-[#91a1bc]">Status<select title="Active members are available for attendance. Inactive members are kept for history." value={status} onChange={(event) => setStatus(event.target.value as MemberRow["status"])} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                 </>
                 : <div className="space-y-3 text-sm"><p className="text-[#91a1bc]">Role: <span className="text-[#edf4ff]">{roles.find((role) => role.id === selected.guild_role_id)?.name ?? "—"}</span></p><p className="text-[#91a1bc]">Status: <span className="text-[#edf4ff]">{selected.status === "active" ? "Active" : "Inactive"}</span></p><p className="text-[#91a1bc]">Unpaid earned salary: <span className="text-emerald-300">{selected.totalSalaryPayable.toLocaleString()} gold</span></p><p className="text-xs text-[#8190a9]">Based on saved attendance salary amounts minus recorded payments, not the current role rate.</p></div>}
-              {feedback && <p className="text-sm text-red-300" role="status">{feedback}</p>}
             </div>
 
             <PaymentHistory memberId={selected.id} timezone={timezone} />
@@ -403,7 +415,6 @@ export function MembersTable({
                 <p className="text-sm text-[#b9c6da]">Unpaid earned salary: <span className="font-semibold text-emerald-300">{paymentMember.totalSalaryPayable.toLocaleString()} gold</span></p>
                 <p className="text-xs text-[#8190a9]">Calculated from saved attendance salary amounts minus recorded payments. Later role or salary changes do not change past earnings.</p>
                 <label title="Enter how much you paid this member. It cannot exceed their remaining earned salary." className="block text-sm text-[#91a1bc]">Amount paid (gold)<input autoFocus required type="number" min="0.01" step="any" max={paymentMember.totalSalaryPayable} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label>
-                {paymentFeedback && <p className="text-sm text-red-300" role="status">{paymentFeedback}</p>}
               </div>
               <PaymentHistory memberId={paymentMember.id} timezone={timezone} />
               <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setPaymentMember(null)} className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da]">Cancel</button><button type="submit" disabled={savingPayment} className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50">{savingPayment ? "Saving..." : "Save payment"}</button></div>

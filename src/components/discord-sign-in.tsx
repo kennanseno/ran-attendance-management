@@ -2,36 +2,45 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useAppNotifications } from "@/components/app-notifications";
 
 export function DiscordSignIn({ nextPath = "/dashboard" }: { nextPath?: string }) {
+  const { notify } = useAppNotifications();
   const [isLoading, setIsLoading] = useState(false);
-  const [message, setMessage] = useState("");
 
   async function signIn() {
     setIsLoading(true);
-    setMessage("");
 
     let supabase;
     try {
       supabase = createClient();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Supabase is not configured.");
+      notify(error instanceof Error ? error.message : "Supabase is not configured.", "error");
       setIsLoading(false);
       return;
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "discord",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
-      },
-    });
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "discord",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+        },
+      });
 
-    if (error) {
+      if (error) {
+        setIsLoading(false);
+        notify(
+          error.message.includes("Unsupported provider")
+            ? "Discord OAuth is not enabled in Supabase yet. Enable the Discord provider in Authentication → Providers."
+            : error.message,
+          "error",
+        );
+      }
+    } catch (error) {
       setIsLoading(false);
-      setMessage(
-        error.message.includes("Unsupported provider")
-          ? "Discord OAuth is not enabled in Supabase yet. Enable the Discord provider in Authentication → Providers."
-          : error.message,
+      notify(
+        error instanceof Error ? error.message : "Unable to start Discord sign-in.",
+        "error",
       );
     }
   }
@@ -46,7 +55,6 @@ export function DiscordSignIn({ nextPath = "/dashboard" }: { nextPath?: string }
       >
         {isLoading ? "Connecting…" : "Continue with Discord"}
       </button>
-      {message && <p role="alert" className="max-w-sm text-xs text-amber-300">{message}</p>}
     </div>
   );
 }

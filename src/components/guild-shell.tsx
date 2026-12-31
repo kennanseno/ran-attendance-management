@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { AvailableGuild } from "@/lib/guild-context";
+import { useAppNotifications } from "@/components/app-notifications";
 
 export type GuildAccessRole = "owner" | "admin" | "read_only";
 
@@ -40,11 +41,11 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { notify } = useAppNotifications();
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [pendingGuildId, setPendingGuildId] = useState<string | null>(null);
-  const [switchError, setSwitchError] = useState("");
   const [switchingGuild, setSwitchingGuild] = useState(false);
   const [navigationLabel, setNavigationLabel] = useState("");
   const pendingNavigationLabel = isPending ? navigationLabel : "";
@@ -55,7 +56,6 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
   }
 
   async function switchGuild(guildId: string) {
-    setSwitchError("");
     setSwitchingGuild(true);
     try {
       const response = await fetch("/api/guild-selection", {
@@ -65,7 +65,8 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       });
       const result = await response.json();
       if (!response.ok) {
-        setSwitchError(typeof result.error === "string" ? result.error : "Unable to switch guild.");
+        const message = typeof result.error === "string" ? result.error : "Unable to switch guild.";
+        notify(message, "error");
         setSwitchingGuild(false);
         return;
       }
@@ -76,7 +77,7 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
       window.location.assign("/dashboard");
       return;
     } catch {
-      setSwitchError("Unable to switch guild. Check your connection and try again.");
+      notify("Unable to switch guild. Check your connection and try again.", "error");
     }
     setSwitchingGuild(false);
   }
@@ -118,7 +119,6 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
               {guilds.map((guild) => <option key={guild.id} value={guild.id}>{guild.name}</option>)}
             </select>
           </label>
-          {switchError && <p className="mt-2 text-xs text-red-300" role="alert">{switchError}</p>}
         </div>
       )}
 

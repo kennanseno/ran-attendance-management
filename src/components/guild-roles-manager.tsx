@@ -9,6 +9,7 @@ import { ServerPaginationControls } from "@/components/server-pagination-control
 import type { PaginationSearchParams } from "@/lib/pagination";
 import { formatDateTimeInTimeZone } from "@/lib/timezone";
 import type { GuildAccessRole } from "@/components/guild-shell";
+import { useAppNotifications } from "@/components/app-notifications";
 
 export type GuildUser = {
   id: string;
@@ -41,10 +42,9 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
   invitationsTotal: number;
 }) {
   const router = useRouter();
+  const { notify } = useAppNotifications();
   const [inviteRole, setInviteRole] = useState<"admin" | "read_only">("read_only");
   const [createdInviteUrl, setCreatedInviteUrl] = useState("");
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function createInvitation(event: FormEvent<HTMLFormElement>) {
@@ -52,8 +52,6 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
     if (!canManage) return;
 
     setBusy(true);
-    setError("");
-    setStatus("");
     setCreatedInviteUrl("");
 
     try {
@@ -64,14 +62,15 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
       });
 
       if (inviteError) {
-        setError(inviteError.message);
+        notify(inviteError.message, "error");
         setBusy(false);
         return;
       }
 
       const invitation = Array.isArray(data) ? data[0] : null;
       if (!invitation || typeof invitation.invitation_token !== "string") {
-        setError("The invitation was not returned by the server. Refresh the page and check pending invitations.");
+        const message = "The invitation was not returned by the server. Refresh the page and check pending invitations.";
+        notify(message, "error");
         setBusy(false);
         router.refresh();
         return;
@@ -79,10 +78,11 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
 
       const inviteUrl = `${window.location.origin}/invite/${encodeURIComponent(invitation.invitation_token)}`;
       setCreatedInviteUrl(inviteUrl);
-      setStatus("Invitation created. Anyone with this link can accept it before it expires.");
+      notify("Invitation created.");
       router.refresh();
     } catch (inviteError) {
-      setError(inviteError instanceof Error ? inviteError.message : "Unable to create the invitation.");
+      const message = inviteError instanceof Error ? inviteError.message : "Unable to create the invitation.";
+      notify(message, "error");
     }
     setBusy(false);
   }
@@ -94,9 +94,10 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
   async function copyInviteUrl(inviteUrl: string) {
     try {
       await navigator.clipboard.writeText(inviteUrl);
-      setStatus("Invitation link copied.");
+      notify("Invitation link copied.");
     } catch {
-      setError("The invitation link could not be copied. Select and copy the link manually.");
+      const message = "The invitation link could not be copied. Select and copy the link manually.";
+      notify(message, "error");
     }
   }
 
@@ -106,21 +107,20 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
 
   async function cancelInvitation(invitationId: string) {
     setBusy(true);
-    setError("");
-    setStatus("");
     try {
       const supabase = createClient();
       const { error: cancelError } = await supabase.rpc("cancel_guild_invitation", {
         target_invitation_id: invitationId,
       });
       if (cancelError) {
-        setError(cancelError.message);
+        notify(cancelError.message, "error");
       } else {
-        setStatus("Invitation cancelled.");
+        notify("Invitation cancelled.");
         router.refresh();
       }
     } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : "Unable to cancel the invitation.");
+      const message = cancelError instanceof Error ? cancelError.message : "Unable to cancel the invitation.";
+      notify(message, "error");
     }
     setBusy(false);
   }
@@ -143,9 +143,6 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, u
           {createdInviteUrl && <div className="mt-4 rounded-md border border-white/[0.09] p-3"><p className="text-xs text-[#91a1bc]">Share this link with the invitee:</p><div className="mt-2 flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all text-xs text-[#b9c6da]">{createdInviteUrl}</code><button type="button" onClick={copyInvitation} className="flex h-9 items-center gap-2 rounded-md border border-white/[0.12] px-3 text-xs"><Copy size={14} />Copy</button></div></div>}
         </section>
       )}
-
-      {status && <p className="rounded-md border border-emerald-400/20 bg-emerald-400/[0.05] px-4 py-3 text-sm text-emerald-200" role="status">{status}</p>}
-      {error && <p className="rounded-md border border-red-400/20 bg-red-400/[0.05] px-4 py-3 text-sm text-red-200" role="alert">{error}</p>}
 
       <section className="app-panel overflow-x-auto">
         <div className="border-b border-white/[0.07] p-4"><h2 className="text-base font-semibold">Guild users</h2><p className="mt-1 text-sm text-[#91a1bc]">Admins can manage guild data. Read-only users can view but cannot make changes.</p></div>
