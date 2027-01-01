@@ -1,5 +1,5 @@
-import { DashboardLoadingScreen } from "@/components/dashboard-loading-screen";
+import { DashboardRouteLoadingScreen } from "@/components/dashboard-route-loading-screen";
 
 export default function DashboardLoading() {
-  return <DashboardLoadingScreen title="Dashboard" layout="overview" />;
+  return <DashboardRouteLoadingScreen />;
 }

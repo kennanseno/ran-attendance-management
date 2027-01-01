@@ -20,6 +20,7 @@ export async function getGuildContext(supabase: ServerSupabaseClient) {
     return {
       membership: null,
       guilds: [],
+      user: null,
     };
   }
 
@@ -41,5 +42,6 @@ export async function getGuildContext(supabase: ServerSupabaseClient) {
   return {
     membership,
     guilds: memberships.map((item) => item.guild as AvailableGuild),
+    user,
   };
 }

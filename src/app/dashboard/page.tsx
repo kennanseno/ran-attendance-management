@@ -27,11 +27,14 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   const searchParams = await searchParamsPromise;
   const requestedSchedulePage = getPageNumber(searchParams.page);
   const supabase = await createClient();
-  const { membership, guilds } = await getGuildContext(supabase);
+  const { membership, guilds, user } = await getGuildContext(supabase);
   if (!membership) {
     redirect("/guilds/new");
   }
 
+  const discordName = [user.user_metadata.full_name, user.user_metadata.name]
+    .find((name): name is string => typeof name === "string" && name.trim().length > 0)
+    ?.trim();
   const guild = membership.guild;
   const refreshKey = firstValue(searchParams._refresh) ?? "";
   const { summary, insights, sessionResults, totalMemberCount, schedules, scheduleCount, fetchedAt } = await getDashboardSnapshot(guild.id, requestedSchedulePage, refreshKey);
@@ -78,7 +81,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
     <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
       <main className="page-enter min-w-0 flex-1">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0a1630]/80 px-4 py-4 sm:px-6">
-          <div><p className="text-lg font-semibold">Dashboard</p><p className="mt-1 text-xs text-[#91a1bc]">Welcome back, Guild Commander</p></div>
+          <div><p className="text-lg font-semibold">Dashboard</p><p className="mt-1 text-xs text-[#91a1bc]">Welcome back, {discordName ?? "Guild Commander"}</p></div>
           <SnapshotRefreshControl asOf={dataAsOf} />
         </header>
         <div className="p-4 sm:p-6">
