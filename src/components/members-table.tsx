@@ -174,11 +174,9 @@ function MemberNameHistory({ memberId, currentName }: {
         : !currentResult
           ? <p className="mt-2 text-xs text-[#8190a9]">Loading old names…</p>
           : names.length > 0
-            ? <ul className="mt-2 space-y-1.5">
-              {names.map((entry) => (
-                <li key={entry.id} className="text-sm text-[#b9c6da]">{entry.original_name}</li>
-              ))}
-            </ul>
+            ? <p className="mt-2 break-words text-sm text-[#b9c6da]">
+              {names.map((entry) => entry.original_name).join(", ")}
+            </p>
             : <p className="mt-2 text-xs text-[#8190a9]">No old names recorded.</p>}
     </section>
   );
@@ -611,7 +609,7 @@ export function MembersTable({
 
       {selected && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
-          <div className="app-panel max-h-[90vh] w-full max-w-md overflow-y-auto p-5" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
+          <div className="app-panel max-h-[90vh] w-full max-w-xl overflow-y-auto p-5" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
               <div><h2 id="member-modal-title" className="text-base font-semibold">{canManage ? "Edit member" : "Member details"}</h2><p className="mt-1 text-sm text-[#91a1bc]">{selected.display_name}</p></div>
               <button type="button" aria-label="Close member dialog" onClick={() => setSelected(null)} className="grid size-9 place-items-center rounded-md border border-white/[0.12] text-[#91a1bc]"><X size={16} /></button>
