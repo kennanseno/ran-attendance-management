@@ -29,7 +29,7 @@ export function WarsTable({ sessions, timezone, page, totalSessions, searchParam
             <th title="War type: CW (Club War) or TW (Territory War)." className="px-4 py-3 font-medium">Type</th>
             <th title="Session start date, shown in the guild timezone." className="px-4 py-3 font-medium">Date</th>
             <th title="Session start and end times, shown in the guild timezone." className="px-4 py-3 font-medium">Time</th>
-            <th title="Number of members marked present or late for the session." className="px-4 py-3 font-medium">Attended</th>
+            <th title="Number of members marked present for the session." className="px-4 py-3 font-medium">Attended</th>
             <th title="Whether the guild won or lost the session." className="px-4 py-3 font-medium">Result</th>
           </tr>
         </thead>
@@ -39,7 +39,7 @@ export function WarsTable({ sessions, timezone, page, totalSessions, searchParam
               <td className="px-4 py-3 font-semibold">{session.war_type}</td>
               <td className="px-4 py-3 text-[#b9c6da]">{formatWarDateInTimeZone(new Date(session.starts_at), timezone)}</td>
               <td className="px-4 py-3 text-[#b9c6da]">{new Date(session.starts_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: timezone })}–{new Date(session.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: timezone })}</td>
-              <td className="px-4 py-3">{session.attendance_records.filter((record) => record.status === "present" || record.status === "late").length}</td>
+              <td className="px-4 py-3">{session.attendance_records.filter((record) => record.status === "present").length}</td>
               <td className="px-4 py-3 text-[#91a1bc]">{session.war_result ? session.war_result.toUpperCase() : "—"}</td>
             </tr>
           ))}

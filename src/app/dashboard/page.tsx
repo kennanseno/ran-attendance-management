@@ -76,7 +76,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
           {membership.role !== "read_only" && <section className="mt-3"><AbsentMembersReview guildId={guild.id} timezone={guild.timezone} /></section>}
           <section className={`mt-3 grid gap-3 ${membership.role === "read_only" ? "xl:grid-cols-2" : "xl:grid-cols-3"}`}>
             <article className="app-panel min-h-40 p-4">
-              <h2 title="Percentage of non-excused member attendance records marked present or late for completed wars during the last 30 days." className="text-sm font-semibold">
+              <h2 title="Percentage of member attendance records marked present for completed wars during the last 30 days." className="text-sm font-semibold">
                 Guild attendance · last 30 days
               </h2>
               <p className="mt-4 text-3xl font-semibold text-cyan-300">
@@ -84,15 +84,15 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
               </p>
               <p className="mt-1 text-xs text-[#91a1bc]">
                 {insights.attendanceRecordCount === 0
-                  ? "No non-excused attendance records for completed wars in the last 30 days."
-                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war records were Present or Late. Excused records are excluded.`}
+                  ? "No attendance records for completed wars in the last 30 days."
+                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war records were marked Present.`}
               </p>
             </article>
             {membership.role !== "read_only" && <article className="app-panel min-h-40 p-4">
-              <h2 title="Ranked by attendance marked present or late across all completed war sessions." className="text-sm font-semibold">
+              <h2 title="Ranked by attendance marked present across all completed war sessions." className="text-sm font-semibold">
                 Top 5 most present members
               </h2>
-              <p className="mt-1 text-xs text-[#8190a9]">All completed war sessions · present or late</p>
+              <p className="mt-1 text-xs text-[#8190a9]">All completed war sessions · present</p>
               {insights.mostPresentMembers.length > 0
                 ? <ol className="mt-3 space-y-2">
                   {insights.mostPresentMembers.map((member, index) => (
@@ -134,7 +134,7 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
           </section>
           <section className="mt-3 grid gap-3 xl:grid-cols-2">
             <article className="app-panel min-h-52 p-4"><h2 title="Recurring CW and TW schedules configured for this guild." className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-sky-400" />Upcoming Wars</h2><UpcomingWarList schedules={upcomingSchedules} page={schedulePage} totalSchedules={totalSchedules} searchParams={searchParams} /></article>
-            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on saved historical attendance amounts." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{summary.recentSessions.length > 0 ? <div className="mt-5 space-y-3">{summary.recentSessions.map((session) => { const sessionDate = formatWarDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {session.attended_count} attended</span><b title="Total saved salary for members marked present or late for this session." className="text-amber-300">{session.salary_total.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
+            <article className="app-panel min-h-52 p-4"><h2 title="Salary totals for recent completed wars, based on saved historical attendance amounts." className="flex items-center gap-2 text-sm font-semibold"><CircleDollarSign size={15} className="text-amber-300" />Recent Payroll</h2>{summary.recentSessions.length > 0 ? <div className="mt-5 space-y-3">{summary.recentSessions.map((session) => { const sessionDate = formatWarDateInTimeZone(new Date(session.starts_at), guild.timezone); return <div key={session.id} className="flex justify-between border-b border-white/[0.06] pb-3 text-xs last:border-0"><span>{session.war_type} · {sessionDate} · {session.attended_count} attended</span><b title="Total saved salary for members marked present for this session." className="text-amber-300">{session.salary_total.toLocaleString()} gold</b></div>; })}</div> : <div className="mt-5 grid min-h-28 place-items-center rounded border border-dashed border-white/[0.09] text-center"><p className="text-xs text-[#8190a9]">No completed war records</p></div>}</article>
           </section>
         </div>
       </main>

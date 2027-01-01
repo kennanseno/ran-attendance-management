@@ -46,8 +46,31 @@ export function AbsentMembersReview({ guildId, timezone }: {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [candidates, setCandidates] = useState<InactiveCandidate[] | null>(null);
+  const [candidateLoadError, setCandidateLoadError] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  async function reloadCandidates() {
+    setCandidates(null);
+    setCandidateLoadError(null);
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("get_absent_members_for_review", {
+        target_guild_id: guildId,
+      });
+
+      if (error) throw new Error(error.message);
+      if (!isCandidateList(data)) {
+        throw new Error("The server returned invalid inactive-member candidates.");
+      }
+      setCandidates(data);
+    } catch (error) {
+      const message = `Unable to check for inactive-member candidates: ${error instanceof Error ? error.message : "Unexpected error"}`;
+      setCandidateLoadError(message);
+      notify(message, "error");
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -64,14 +87,13 @@ export function AbsentMembersReview({ guildId, timezone }: {
         if (!isCandidateList(data)) {
           throw new Error("The server returned invalid inactive-member candidates.");
         }
+        setCandidateLoadError(null);
         setCandidates(data);
       } catch (error) {
         if (active) {
-          notify(
-            `Unable to check for inactive-member candidates: ${error instanceof Error ? error.message : "Unexpected error"}`,
-            "error",
-          );
-          setCandidates([]);
+          const message = `Unable to check for inactive-member candidates: ${error instanceof Error ? error.message : "Unexpected error"}`;
+          setCandidateLoadError(message);
+          notify(message, "error");
         }
       }
     }
@@ -100,14 +122,13 @@ export function AbsentMembersReview({ guildId, timezone }: {
       if (data.length === 0) {
         notify("No members were changed because they no longer meet the absence criteria.", "error");
         setIsDialogOpen(false);
-        setCandidates([]);
+        await reloadCandidates();
         return;
       }
 
-      const updatedIds = new Set(data.map(({ id }) => id));
-      setCandidates((current) => current?.filter(({ id }) => !updatedIds.has(id)) ?? []);
       setIsDialogOpen(false);
       notify(`Marked ${data.length} ${data.length === 1 ? "member" : "members"} inactive.`);
+      await reloadCandidates();
 
       const params = new URLSearchParams(searchParams.toString());
       params.set("_refresh", Date.now().toString());
@@ -120,6 +141,21 @@ export function AbsentMembersReview({ guildId, timezone }: {
     } finally {
       setIsUpdating(false);
     }
+  }
+
+  if (candidateLoadError) {
+    return (
+      <article className="app-panel flex flex-wrap items-center justify-between gap-4 border border-amber-400/20 p-4">
+        <p className="text-sm text-[#b9c6da]">{candidateLoadError}</p>
+        <button
+          type="button"
+          onClick={reloadCandidates}
+          className="h-9 rounded-md border border-amber-400/30 px-3 text-xs font-medium text-amber-200 transition hover:bg-amber-400/10"
+        >
+          Retry
+        </button>
+      </article>
+    );
   }
 
   if (!candidates?.length) return null;

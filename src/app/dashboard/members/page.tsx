@@ -58,9 +58,12 @@ export default async function MembersPage({ searchParams: searchParamsPromise }:
   const statusFilter = rawStatusFilter === "inactive" || rawStatusFilter === "all"
     ? rawStatusFilter
     : "active";
-  const rawSalarySort = firstValue(searchParams.sort);
-  const salarySort = rawSalarySort === "ascending" || rawSalarySort === "descending"
-    ? rawSalarySort
+  const rawSort = firstValue(searchParams.sort);
+  const sort = rawSort === "ascending"
+    || rawSort === "descending"
+    || rawSort === "name_ascending"
+    || rawSort === "name_descending"
+    ? rawSort
     : null;
   const requestedPage = getPageNumber(searchParams.page);
 
@@ -71,7 +74,7 @@ export default async function MembersPage({ searchParams: searchParamsPromise }:
       target_role_id: roleFilter && roleFilter !== "none" ? roleFilter : null,
       include_unassigned: roleFilter === "none",
       status_filter: statusFilter,
-      salary_sort: salarySort,
+      salary_sort: sort,
       page_number: requestedPage,
       page_size: PAGE_SIZE,
     }),
@@ -122,7 +125,7 @@ export default async function MembersPage({ searchParams: searchParamsPromise }:
             searchName={searchName}
             roleFilter={roleFilter}
             statusFilter={statusFilter}
-            salarySort={salarySort}
+            sort={sort}
             searchParams={searchParams}
             canManage={membership.role !== "read_only"}
           />

@@ -48,7 +48,7 @@ type PaymentHistoryRpcPage = {
 
 type AttendanceHistoryEntry = {
   id: string;
-  status: "present" | "late" | "absent" | "excused";
+  status: "present" | "absent";
   salary_snapshot: number;
   war_type: "CW" | "TW";
   war_result: "win" | "lose" | null;
@@ -96,7 +96,7 @@ function isAttendanceHistory(data: unknown): data is AttendanceHistoryRpcSession
       || typeof attendanceRecords[0] !== "object"
     ) return false;
     const record = attendanceRecords[0] as Record<string, unknown>;
-    return ["present", "late", "absent", "excused"].includes(String(record.status))
+    return (record.status === "present" || record.status === "absent")
       && typeof record.salary_snapshot === "number"
       && Number.isFinite(record.salary_snapshot);
   });
@@ -357,10 +357,9 @@ function AttendanceHistory({ guildId, memberId, timezone }: {
                   <span className="text-[#91a1bc]">{session.war_type} · {formatWarDateInTimeZone(new Date(session.starts_at), timezone)}</span>
                   <span className="flex shrink-0 items-center gap-2 text-[#b9c6da]">
                     <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
-                      session.status === "present" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
-                        : session.status === "late" ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
-                          : session.status === "absent" ? "border-red-400/30 bg-red-400/10 text-red-300"
-                            : "border-slate-400/30 bg-slate-400/10 text-slate-300"
+                      session.status === "present"
+                        ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                        : "border-red-400/30 bg-red-400/10 text-red-300"
                     }`}>{session.status[0].toUpperCase() + session.status.slice(1)}</span>
                     <span>{session.salary_snapshot.toLocaleString()} gold{session.war_result ? ` · ${session.war_result === "win" ? "Won" : "Lost"}` : ""}</span>
                   </span>
@@ -382,7 +381,7 @@ export function MembersTable({
   searchName,
   roleFilter,
   statusFilter,
-  salarySort,
+  sort,
   searchParams,
   canManage,
 }: {
@@ -395,7 +394,7 @@ export function MembersTable({
   searchName: string;
   roleFilter: string;
   statusFilter: "all" | MemberRow["status"];
-  salarySort: "descending" | "ascending" | null;
+  sort: "ascending" | "descending" | "name_ascending" | "name_descending" | null;
   searchParams: PaginationSearchParams;
   canManage: boolean;
 }) {
@@ -581,11 +580,39 @@ export function MembersTable({
           <label className="text-xs text-[#91a1bc]">Search by name<input name="search" type="search" defaultValue={searchName} maxLength={80} placeholder="Enter a member name" className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white placeholder:text-[#687995]" /></label>
           <label className="text-xs text-[#91a1bc]">Filter by role<select name="role" defaultValue={roleFilter} className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="">All roles</option><option value="none">No role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
           <label className="text-xs text-[#91a1bc]">Filter by status<select name="status" defaultValue={statusFilter} className="mt-1.5 h-10 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-          {salarySort && <input type="hidden" name="sort" value={salarySort} />}
+          {sort && <input type="hidden" name="sort" value={sort} />}
         </form>
         <table className="w-full min-w-[800px] border-collapse text-left text-sm">
           <thead className="bg-white/[0.025] text-[#91a1bc]">
-            <tr><th title="The member's displayed guild name." className="px-4 py-3 font-medium">Name</th><th title="The role assigned to this member." className="px-4 py-3 font-medium">Role</th><th title="Whether the member is active or inactive." className="px-4 py-3 font-medium">Status</th><th aria-sort={salarySort === null ? "none" : salarySort === "ascending" ? "ascending" : "descending"} className="px-4 py-3 text-right font-medium"><a href={getPageHref("/dashboard/members", { ...searchParams, sort: salarySort === "descending" ? "ascending" : "descending" }, 1)} title="Historical attendance earnings minus recorded payments; this is not the member's current role salary." className="inline-flex items-center justify-end gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300">Unpaid earned salary (gold){salarySort === "ascending" ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} className={salarySort === null ? "opacity-40" : ""} aria-hidden="true" />}</a></th>{canManage && <th title="Record a payment toward this member's outstanding earned salary." className="px-4 py-3 text-right font-medium">Action</th>}</tr>
+            <tr>
+              <th aria-sort={sort === "name_ascending" ? "ascending" : sort === "name_descending" ? "descending" : "none"} className="px-4 py-3 font-medium">
+                <a
+                  href={getPageHref("/dashboard/members", { ...searchParams, sort: sort === "name_ascending" ? "name_descending" : "name_ascending" }, 1)}
+                  title="Sort members by name."
+                  className="inline-flex items-center gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+                >
+                  Name
+                  {sort === "name_ascending"
+                    ? <ArrowUp size={14} aria-hidden="true" />
+                    : <ArrowDown size={14} className={sort === "name_descending" ? "" : "opacity-40"} aria-hidden="true" />}
+                </a>
+              </th>
+              <th title="The role assigned to this member." className="px-4 py-3 font-medium">Role</th>
+              <th title="Whether the member is active or inactive." className="px-4 py-3 font-medium">Status</th>
+              <th aria-sort={sort === null || sort.startsWith("name_") ? "none" : sort === "ascending" ? "ascending" : "descending"} className="px-4 py-3 text-right font-medium">
+                <a
+                  href={getPageHref("/dashboard/members", { ...searchParams, sort: sort === "descending" ? "ascending" : "descending" }, 1)}
+                  title="Historical attendance earnings minus recorded payments; this is not the member's current role salary."
+                  className="inline-flex items-center justify-end gap-1.5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+                >
+                  Unpaid earned salary (gold)
+                  {sort === "ascending"
+                    ? <ArrowUp size={14} aria-hidden="true" />
+                    : <ArrowDown size={14} className={sort === "descending" ? "" : "opacity-40"} aria-hidden="true" />}
+                </a>
+              </th>
+              {canManage && <th title="Record a payment toward this member's outstanding earned salary." className="px-4 py-3 text-right font-medium">Action</th>}
+            </tr>
           </thead>
           <tbody>
             {members.map((member) => (

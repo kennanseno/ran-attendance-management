@@ -14,7 +14,7 @@ type Salary = { guild_role_id: string; war_type: "CW" | "TW"; win_amount: number
 export type Schedule = { id: string; war_type: "CW" | "TW"; day_of_week: number; start_time: string; end_time: string };
 export type HistorySession = { id: string; war_type: "CW" | "TW"; war_result: "win" | "lose" | null; status: string; starts_at: string; ends_at: string; attendance_records: Array<{ member_id: string; status: string; salary_snapshot: number; role_name_snapshot: string | null }> };
 export type AttendanceImportFormProps = { guildId: string; timezone: string; schedules: Schedule[]; sessions: HistorySession[]; refreshVersion: number };
-type Entry = { name: string; memberId?: string; roleId?: string; status: "present" | "late" | "absent" | "excused"; resolved?: boolean };
+type Entry = { name: string; memberId?: string; roleId?: string; status: "present" | "absent"; resolved?: boolean };
 
 function normalize(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -246,7 +246,7 @@ export function AttendanceImportForm({ guildId, timezone, schedules, sessions, r
   }
 
   function salaryForEntry(entry: Entry) {
-    if (entry.status === "absent" || entry.status === "excused") return 0;
+    if (entry.status === "absent") return 0;
     const savedSalary = entry.memberId
       ? selectedSession?.attendance_records.find((record) => record.member_id === entry.memberId)?.salary_snapshot
       : undefined;
