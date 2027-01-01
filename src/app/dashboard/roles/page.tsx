@@ -89,6 +89,7 @@ export default async function GuildRolesPage({ searchParams: searchParamsPromise
             timezone={guild.timezone}
             currentTime={new Date().toISOString()}
             canManage={canManage}
+            isOwner={accessRole === "owner"}
             users={users}
             invitations={invitationsResult.data ?? []}
             searchParams={searchParams}

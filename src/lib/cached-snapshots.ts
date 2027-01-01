@@ -266,11 +266,14 @@ export async function getLogsSnapshot(guildId: string, page: number, refreshKey:
 
   if (error) throw new Error(`Unable to load admin activity logs: ${error.message}`);
 
-  const actorIds = [...new Set((entries ?? []).map((entry) => entry.actor_id))];
-  const { data: profiles, error: profilesError } = actorIds.length
-    ? await supabase.from("profiles").select("id, display_name, discord_id").in("id", actorIds)
+  const profileIds = [...new Set((entries ?? []).flatMap((entry) => [
+    entry.actor_id,
+    ...(entry.entity_type === "guild_user" && entry.entity_id ? [entry.entity_id] : []),
+  ]))];
+  const { data: profiles, error: profilesError } = profileIds.length
+    ? await supabase.from("profiles").select("id, display_name, discord_id").in("id", profileIds)
     : { data: [], error: null };
-  if (profilesError) throw new Error(`Unable to load log actor names: ${profilesError.message}`);
+  if (profilesError) throw new Error(`Unable to load log user names: ${profilesError.message}`);
 
   return { entries, count, profiles, fetchedAt: new Date().toISOString() };
 }

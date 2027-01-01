@@ -107,13 +107,26 @@ function summarize(entry: AuditEntry) {
   return "this record";
 }
 
-function describeChange(entry: AuditEntry, timezone: string) {
+function describeChange(entry: AuditEntry, timezone: string, targetName?: string) {
   const action = entry.action.split(".").at(-1);
   const entity = entry.entity_type.replaceAll("_", " ");
   const title = summarize(entry);
   const subject = title === "this record" ? entity : `${entity} “${title}”`;
   const before = entry.before_data ? getVisibleFields(entry.before_data, timezone) : [];
   const after = entry.after_data ? getVisibleFields(entry.after_data, timezone) : [];
+
+  if (
+    action === "updated"
+    && entry.entity_type === "guild_user"
+    && entry.before_data
+    && entry.after_data
+    && typeof entry.before_data.role === "string"
+    && typeof entry.after_data.role === "string"
+    && entry.before_data.role !== entry.after_data.role
+  ) {
+    const user = targetName ?? "Unknown user";
+    return `Changed ${user}'s access from ${formatFieldValue("role", entry.before_data.role, timezone)} to ${formatFieldValue("role", entry.after_data.role, timezone)}.`;
+  }
 
   if (action === "updated" && entry.before_data && entry.after_data) {
     const changes = after.flatMap((field) => {
@@ -174,6 +187,7 @@ export default async function LogsPage({ searchParams: searchParamsPromise }: {
     profile.id,
     profile.display_name || profile.discord_id || `Discord user ${profile.id.slice(0, 8)}`,
   ]));
+  const usersById = actorsById;
 
   return (
     <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
@@ -207,7 +221,13 @@ export default async function LogsPage({ searchParams: searchParamsPromise }: {
                       </td>
                       <td className="px-4 py-3 font-medium">{actorsById.get(entry.actor_id) ?? "Unknown user"}</td>
                       <td className="max-w-[680px] px-4 py-3">
-                        <p className="break-words leading-6 text-[#b9c6da]">{describeChange(entry, guild.timezone)}</p>
+                        <p className="break-words leading-6 text-[#b9c6da]">{describeChange(
+                          entry,
+                          guild.timezone,
+                          entry.entity_type === "guild_user" && entry.entity_id
+                            ? usersById.get(entry.entity_id)
+                            : undefined,
+                        )}</p>
                       </td>
                     </tr>
                   ))}
