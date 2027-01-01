@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   CalendarDays,
   LayoutDashboard,
@@ -48,7 +48,49 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
   const [pendingGuildId, setPendingGuildId] = useState<string | null>(null);
   const [switchingGuild, setSwitchingGuild] = useState(false);
   const [navigationLabel, setNavigationLabel] = useState("");
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const pendingNavigationLabel = isPending ? navigationLabel : "";
+
+  useEffect(() => {
+    if (!open) return;
+
+    const menuButton = menuButtonRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const focusableItems = document
+        .getElementById("guild-mobile-navigation")
+        ?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), select:not(:disabled)');
+      if (!focusableItems?.length) return;
+
+      const firstItem = focusableItems[0];
+      const lastItem = focusableItems[focusableItems.length - 1];
+      if (event.shiftKey && document.activeElement === firstItem) {
+        event.preventDefault();
+        lastItem.focus();
+      } else if (!event.shiftKey && document.activeElement === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      menuButton?.focus();
+    };
+  }, [open]);
 
   function navigate(href: string, label: string) {
     setNavigationLabel(`Loading ${label}`);
@@ -191,18 +233,26 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
     <div className="min-h-screen lg:flex">
       <aside className="app-sidebar hidden lg:flex">{navigation}</aside>
 
-      {open && (
-        <button
-          type="button"
-          aria-label="Close navigation"
-          className="fixed inset-0 z-40 bg-[#020817]/75 backdrop-blur-sm lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
+      <button
+        type="button"
+        aria-label="Close navigation"
+        aria-hidden={!open}
+        inert={!open}
+        className={`mobile-nav-backdrop lg:hidden ${open ? "mobile-nav-backdrop-open" : ""}`}
+        onClick={() => setOpen(false)}
+      />
 
-      <aside className={`mobile-sidebar lg:hidden ${open ? "mobile-sidebar-open" : ""}`}>
+      <aside
+        id="guild-mobile-navigation"
+        className={`mobile-sidebar lg:hidden ${open ? "mobile-sidebar-open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Guild navigation"
+        aria-hidden={!open}
+        inert={!open}
+      >
         <div className="flex h-14 items-center justify-end border-b border-white/[0.07] px-3">
-          <button type="button" aria-label="Close navigation" className="icon-button" onClick={() => setOpen(false)}><X size={18} /></button>
+          <button ref={closeButtonRef} type="button" aria-label="Close navigation" className="icon-button" onClick={() => setOpen(false)}><X size={18} /></button>
         </div>
         {navigation}
       </aside>
@@ -235,7 +285,17 @@ export function GuildShell({ children, guildName = "Guild Ledger", timezone = "R
           </div>
         )}
         <header className="app-mobile-header lg:hidden">
-          <button type="button" aria-label="Open navigation" className="icon-button" onClick={() => setOpen(true)}><Menu size={19} /></button>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded={open}
+            aria-controls="guild-mobile-navigation"
+            className="icon-button"
+            onClick={() => setOpen(true)}
+          >
+            <Menu size={19} />
+          </button>
           <div className="flex items-center gap-2"><div className="size-7 rounded border border-sky-400/20 bg-sky-400/10" /><span className="text-sm font-semibold">{guildName}</span></div>
           <div className="size-9" />
         </header>
