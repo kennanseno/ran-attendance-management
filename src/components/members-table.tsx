@@ -611,7 +611,7 @@ export function MembersTable({
         <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
           <div className="app-panel max-h-[90vh] w-full max-w-xl overflow-y-auto p-5" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
-              <div><h2 id="member-modal-title" className="text-base font-semibold">{canManage ? "Edit member" : "Member details"}</h2><p className="mt-1 text-sm text-[#91a1bc]">{selected.display_name}</p></div>
+              <div><h2 id="member-modal-title" className="text-base font-semibold">{canManage ? "Edit member" : "Member details"}</h2></div>
               <button type="button" aria-label="Close member dialog" onClick={() => setSelected(null)} className="grid size-9 place-items-center rounded-md border border-white/[0.12] text-[#91a1bc]"><X size={16} /></button>
             </div>
 
