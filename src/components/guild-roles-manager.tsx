@@ -47,6 +47,10 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, i
   const [inviteRole, setInviteRole] = useState<"admin" | "read_only">("read_only");
   const [createdInviteUrl, setCreatedInviteUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    user: GuildUser;
+    role: "admin" | "read_only";
+  } | null>(null);
 
   async function createInvitation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,45 +130,27 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, i
     setBusy(false);
   }
 
-  async function promoteReadOnlyUser(user: GuildUser) {
-    if (!canManage || user.role !== "read_only" || busy) return;
-    if (!window.confirm(`Make ${user.displayName} an admin? They will be able to manage this guild.`)) return;
-
+  async function confirmRoleChange() {
+    if (!pendingRoleChange || busy) return;
+    const { user, role } = pendingRoleChange;
+    if (role === "admin" && (!canManage || user.role !== "read_only")) return;
+    if (role === "read_only" && (!isOwner || user.role !== "admin")) return;
     setBusy(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.rpc("promote_read_only_guild_user", {
-        target_guild_id: guildId,
-        target_profile_id: user.id,
-      });
+      const { error } = role === "admin"
+        ? await supabase.rpc("promote_read_only_guild_user", {
+          target_guild_id: guildId,
+          target_profile_id: user.id,
+        })
+        : await supabase.rpc("demote_guild_admin", {
+          target_guild_id: guildId,
+          target_profile_id: user.id,
+        });
       if (error) throw new Error(error.message);
 
-      notify(`${user.displayName} is now an admin.`);
-      router.refresh();
-    } catch (error) {
-      notify(
-        error instanceof Error ? `Unable to update ${user.displayName}'s access: ${error.message}` : "Unable to update user access.",
-        "error",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function demoteAdmin(user: GuildUser) {
-    if (!isOwner || user.role !== "admin" || busy) return;
-    if (!window.confirm(`Change ${user.displayName}'s access to read-only? They will no longer be able to manage this guild.`)) return;
-
-    setBusy(true);
-    try {
-      const supabase = createClient();
-      const { error } = await supabase.rpc("demote_guild_admin", {
-        target_guild_id: guildId,
-        target_profile_id: user.id,
-      });
-      if (error) throw new Error(error.message);
-
-      notify(`${user.displayName} is now read-only.`);
+      notify(`${user.displayName} is now ${role === "admin" ? "an admin" : "read-only"}.`);
+      setPendingRoleChange(null);
       router.refresh();
     } catch (error) {
       notify(
@@ -199,7 +185,7 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, i
         <div className="border-b border-white/[0.07] p-4"><h2 className="text-base font-semibold">Guild users</h2><p className="mt-1 text-sm text-[#91a1bc]">Admins can manage guild data. Read-only users can view but cannot make changes.{isOwner && " Only the owner can change an admin back to read-only."}</p></div>
         <table className="w-full min-w-[640px] border-collapse text-left text-sm">
           <thead className="bg-white/[0.025] text-[#91a1bc]"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3 font-medium">Access</th><th className="px-4 py-3 font-medium">Joined</th>{canManage && <th className="px-4 py-3 text-right font-medium">Action</th>}</tr></thead>
-          <tbody>{users.map((user) => <tr key={user.id} className="border-t border-white/[0.07]"><td className="px-4 py-3 font-medium">{user.displayName}</td><td className="px-4 py-3 text-[#b9c6da]">{user.role === "read_only" ? "Read-only" : user.role === "owner" ? "Owner / main admin" : "Admin"}</td><td className="px-4 py-3 text-[#91a1bc]">{formatDateTimeInTimeZone(new Date(user.joinedAt), timezone)}</td>{canManage && <td className="px-4 py-3 text-right">{user.role === "read_only" ? <button type="button" disabled={busy} onClick={() => promoteReadOnlyUser(user)} className="h-8 rounded-md border border-sky-400/25 px-3 text-xs font-medium text-sky-200 transition hover:bg-sky-400/10 disabled:opacity-50">Make admin</button> : isOwner && user.role === "admin" ? <button type="button" disabled={busy} onClick={() => demoteAdmin(user)} className="h-8 rounded-md border border-amber-400/25 px-3 text-xs font-medium text-amber-200 transition hover:bg-amber-400/10 disabled:opacity-50">Make read-only</button> : "—"}</td>}</tr>)}</tbody>
+          <tbody>{users.map((user) => <tr key={user.id} className="border-t border-white/[0.07]"><td className="px-4 py-3 font-medium">{user.displayName}</td><td className="px-4 py-3 text-[#b9c6da]">{user.role === "read_only" ? "Read-only" : user.role === "owner" ? "Owner / main admin" : "Admin"}</td><td className="px-4 py-3 text-[#91a1bc]">{formatDateTimeInTimeZone(new Date(user.joinedAt), timezone)}</td>{canManage && <td className="px-4 py-3 text-right">{user.role === "read_only" ? <button type="button" disabled={busy} onClick={() => setPendingRoleChange({ user, role: "admin" })} className="h-8 rounded-md border border-sky-400/25 px-3 text-xs font-medium text-sky-200 transition hover:bg-sky-400/10 disabled:opacity-50">Make admin</button> : isOwner && user.role === "admin" ? <button type="button" disabled={busy} onClick={() => setPendingRoleChange({ user, role: "read_only" })} className="h-8 rounded-md border border-amber-400/25 px-3 text-xs font-medium text-amber-200 transition hover:bg-amber-400/10 disabled:opacity-50">Make read-only</button> : "—"}</td>}</tr>)}</tbody>
         </table>
         <ServerPaginationControls pathname="/dashboard/roles" searchParams={searchParams} page={usersPage} pageSize={pageSize} totalItems={usersTotal} pageParamName="users_page" />
       </section>
@@ -220,6 +206,46 @@ export function GuildRolesManager({ guildId, timezone, currentTime, canManage, i
           </>
           : <p className="p-5 text-sm text-[#91a1bc]">No invitations yet.</p>}
       </section>}
+
+      {pendingRoleChange && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-[#020817]/75 px-4 backdrop-blur-sm">
+          <div
+            className="app-panel w-full max-w-md p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="role-change-title"
+            aria-describedby="role-change-description"
+          >
+            <h2 id="role-change-title" className="text-base font-semibold">Confirm access change</h2>
+            <p id="role-change-description" className="mt-2 text-sm text-[#b9c6da]">
+              Change <span className="font-semibold text-white">{pendingRoleChange.user.displayName}</span>&apos;s access from{" "}
+              <span className="font-semibold">{pendingRoleChange.role === "admin" ? "Read-only" : "Admin"}</span> to{" "}
+              <span className="font-semibold">{pendingRoleChange.role === "admin" ? "Admin" : "Read-only"}</span>?
+              {pendingRoleChange.role === "admin"
+                ? " They will be able to manage this guild."
+                : " They will no longer be able to manage this guild."}
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPendingRoleChange(null)}
+                className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={confirmRoleChange}
+                className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50"
+              >
+                {busy ? "Updating…" : "Confirm change"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
