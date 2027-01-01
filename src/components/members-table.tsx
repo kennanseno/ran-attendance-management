@@ -27,6 +27,12 @@ export type MemberRow = {
   totalSalaryPayable: number;
 };
 
+type MemberNameHistoryEntry = {
+  id: string;
+  original_name: string;
+  normalized_name: string;
+};
+
 export type RoleOption = { id: string; name: string };
 
 type PaymentHistoryPage = {
@@ -94,6 +100,88 @@ function isAttendanceHistory(data: unknown): data is AttendanceHistoryRpcSession
       && typeof record.salary_snapshot === "number"
       && Number.isFinite(record.salary_snapshot);
   });
+}
+
+function normalizeMemberName(name: string) {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function MemberNameHistory({ memberId, currentName }: {
+  memberId: string;
+  currentName: string;
+}) {
+  const { notify } = useAppNotifications();
+  const [result, setResult] = useState<{
+    key: string;
+    names?: MemberNameHistoryEntry[];
+    error?: string;
+  } | null>(null);
+  const requestKey = `${memberId}:${normalizeMemberName(currentName)}`;
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadNameHistory() {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from("member_name_aliases")
+          .select("id, original_name, normalized_name")
+          .eq("member_id", memberId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false });
+
+        if (!active) return;
+        if (error) throw new Error(error.message);
+        if (!Array.isArray(data) || data.some((entry) =>
+          typeof entry.id !== "string"
+          || typeof entry.original_name !== "string"
+          || typeof entry.normalized_name !== "string")) {
+          throw new Error("The server returned invalid member name history.");
+        }
+
+        const seenNames = new Set([normalizeMemberName(currentName)]);
+        const names = data.filter((entry) => {
+          const normalizedName = normalizeMemberName(entry.normalized_name);
+          if (!normalizedName || seenNames.has(normalizedName)) return false;
+          seenNames.add(normalizedName);
+          return true;
+        });
+        setResult({ key: requestKey, names });
+      } catch (error) {
+        if (active) {
+          const message = `Unable to load name history: ${error instanceof Error ? error.message : "Unexpected error"}`;
+          setResult({ key: requestKey, error: message });
+          notify(message, "error");
+        }
+      }
+    }
+
+    void loadNameHistory();
+    return () => {
+      active = false;
+    };
+  }, [memberId, currentName, requestKey, notify]);
+
+  const currentResult = result?.key === requestKey ? result : null;
+  const names = currentResult?.names ?? [];
+
+  return (
+    <section className="mt-5 border-t border-white/[0.08] pt-4">
+      <h3 className="text-sm font-semibold">Name history</h3>
+      {currentResult?.error
+        ? <p className="mt-2 text-xs text-[#8190a9]">Name history is unavailable.</p>
+        : !currentResult
+          ? <p className="mt-2 text-xs text-[#8190a9]">Loading old names…</p>
+          : names.length > 0
+            ? <ul className="mt-2 space-y-1.5">
+              {names.map((entry) => (
+                <li key={entry.id} className="text-sm text-[#b9c6da]">{entry.original_name}</li>
+              ))}
+            </ul>
+            : <p className="mt-2 text-xs text-[#8190a9]">No old names recorded.</p>}
+    </section>
+  );
 }
 
 function PaymentHistory({ memberId, timezone }: {
@@ -320,6 +408,7 @@ export function MembersTable({
   const filtersForm = useRef<HTMLFormElement>(null);
   const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selected, setSelected] = useState<MemberRow | null>(null);
+  const [displayName, setDisplayName] = useState("");
   const [roleId, setRoleId] = useState("");
   const [status, setStatus] = useState<MemberRow["status"]>("active");
   const [saving, setSaving] = useState(false);
@@ -406,6 +495,7 @@ export function MembersTable({
 
   function openMember(member: MemberRow) {
     setSelected(member);
+    setDisplayName(member.display_name);
     setRoleId(member.guild_role_id ?? "");
     setStatus(member.status);
   }
@@ -416,12 +506,13 @@ export function MembersTable({
 
     try {
       const supabase = createClient();
-      const after = { guild_role_id: roleId || null, status };
-      const { error } = await supabase
-        .from("members")
-        .update(after)
-        .eq("id", selected.id)
-        .eq("guild_id", guildId);
+      const { error } = await supabase.rpc("update_member_details", {
+        target_guild_id: guildId,
+        target_member_id: selected.id,
+        target_display_name: displayName,
+        target_role_id: roleId || null,
+        target_status: status,
+      });
 
       if (error) throw new Error(error.message);
     } catch (error) {
@@ -529,12 +620,14 @@ export function MembersTable({
             <div className="mt-5 space-y-4">
               {canManage
                 ? <>
+                  <label className="block text-sm text-[#91a1bc]">Member name<input required maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white" /></label>
                   <label title="Assign a role that determines this member's salary, or choose No role." className="block text-sm text-[#91a1bc]">Role<select title="Assign a role that determines this member's salary, or choose No role." value={roleId} onChange={(event) => setRoleId(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="">No role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
                   <label title="Active members are available for attendance. Inactive members are kept for history." className="block text-sm text-[#91a1bc]">Status<select title="Active members are available for attendance. Inactive members are kept for history." value={status} onChange={(event) => setStatus(event.target.value as MemberRow["status"])} className="mt-2 h-11 w-full rounded-md border border-white/[0.11] bg-[#09142b] px-3 text-sm text-white"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
                 </>
                 : <div className="space-y-3 text-sm"><p className="text-[#91a1bc]">Role: <span className="text-[#edf4ff]">{roles.find((role) => role.id === selected.guild_role_id)?.name ?? "—"}</span></p><p className="text-[#91a1bc]">Status: <span className="text-[#edf4ff]">{selected.status === "active" ? "Active" : "Inactive"}</span></p><p className="text-[#91a1bc]">Unpaid earned salary: <span className="text-emerald-300">{selected.totalSalaryPayable.toLocaleString()} gold</span></p><p className="text-xs text-[#8190a9]">Based on saved attendance salary amounts minus recorded payments, not the current role rate.</p></div>}
             </div>
 
+            <MemberNameHistory memberId={selected.id} currentName={selected.display_name} />
             <PaymentHistory memberId={selected.id} timezone={timezone} />
             <AttendanceHistory guildId={guildId} memberId={selected.id} timezone={timezone} />
             <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setSelected(null)} className="h-10 rounded-md border border-white/[0.12] px-4 text-sm text-[#b9c6da]">{canManage ? "Cancel" : "Close"}</button>{canManage && <button type="button" onClick={saveMember} disabled={saving} className="h-10 rounded-md bg-[#dcecff] px-4 text-sm font-semibold text-[#101d38] disabled:opacity-50">{saving ? "Saving..." : "Save"}</button>}</div>
