@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { CalendarDays, CircleDollarSign, ShieldCheck, Swords, Users } from "lucide-react";
+import { Banknote, CalendarDays, CircleDollarSign, Swords, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { GuildShell } from "@/components/guild-shell";
 import { UpcomingWarList } from "@/components/upcoming-war-list";
@@ -58,9 +58,21 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
   const metrics: Array<{ label: string; description: string; value: string; detail?: string; icon: typeof Users; color: string }> = [
     { label: "Guild Members", description: "Total members in this guild, including inactive members.", value: String(totalMemberCount), detail: `${summary.memberCount} active`, icon: Users, color: "text-emerald-400" },
     { label: "CW Sessions", description: "Club War sessions recorded for this guild.", value: String(summary.cwCount), detail: `${sessionResults.cwWins} wins · ${sessionResults.cwLosses} losses`, icon: Swords, color: "text-cyan-400" },
-    { label: "TW Sessions", description: "Territory War sessions recorded for this guild.", value: String(summary.twCount), detail: `${sessionResults.twWins} wins · ${sessionResults.twLosses} losses`, icon: ShieldCheck, color: "text-fuchsia-400" },
+    { label: "Gold Paid to Members", description: "Total gold recorded as paid to members across all salary payments.", value: summary.totalSalaryPaid.toLocaleString(), icon: Banknote, color: "text-emerald-300" },
     { label: "Total Salary Payable", description: "Unpaid earned salary from saved attendance snapshots, minus payments already recorded.", value: summary.totalSalaryPayable.toLocaleString(), icon: CircleDollarSign, color: "text-amber-300" },
   ];
+  const attendanceRateChange = insights.attendanceTrendAvailable
+    && insights.attendanceRate !== null
+    && insights.previousAttendanceRate !== null
+    ? Number((insights.attendanceRate - insights.previousAttendanceRate).toFixed(1))
+    : null;
+  const AttendanceTrendIcon = attendanceRateChange === null
+    ? null
+    : attendanceRateChange > 0
+      ? TrendingUp
+      : attendanceRateChange < 0
+        ? TrendingDown
+        : null;
 
   return (
     <GuildShell guildName={guild.name} timezone={guild.timezone} guilds={guilds} activeGuildId={guild.id}>
@@ -76,16 +88,34 @@ export default async function Dashboard({ searchParams: searchParamsPromise }: {
           {membership.role !== "read_only" && <section className="mt-3"><AbsentMembersReview guildId={guild.id} timezone={guild.timezone} /></section>}
           <section className={`mt-3 grid gap-3 ${membership.role === "read_only" ? "xl:grid-cols-2" : "xl:grid-cols-3"}`}>
             <article className="app-panel min-h-40 p-4">
-              <h2 title="Percentage of member attendance records marked present for completed wars during the last 30 days." className="text-sm font-semibold">
-                Guild attendance · last 30 days
+              <h2 title="Percentage of recorded roster entries marked Present across completed wars in the last 30 days. Each entry counts one member for one war." className="text-sm font-semibold">
+                War attendance rate · last 30 days
               </h2>
               <p className="mt-4 text-3xl font-semibold text-cyan-300">
                 {insights.attendanceRate === null ? "—" : `${insights.attendanceRate}%`}
               </p>
               <p className="mt-1 text-xs text-[#91a1bc]">
                 {insights.attendanceRecordCount === 0
-                  ? "No attendance records for completed wars in the last 30 days."
-                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} member-war records were marked Present.`}
+                  ? "No roster entries in completed wars during the last 30 days."
+                  : `${insights.attendedRecordCount.toLocaleString()} of ${insights.attendanceRecordCount.toLocaleString()} roster entries were Present.`}
+              </p>
+              <p className={`mt-2 inline-flex items-center gap-1.5 text-xs ${
+                attendanceRateChange === null
+                  ? "text-[#8190a9]"
+                  : attendanceRateChange > 0
+                    ? "text-emerald-300"
+                    : attendanceRateChange < 0
+                      ? "text-rose-300"
+                      : "text-[#b9c6da]"
+              }`}>
+                {AttendanceTrendIcon && <AttendanceTrendIcon size={14} aria-hidden="true" />}
+                {!insights.attendanceTrendAvailable
+                  ? "Trend comparison unavailable until the dashboard database update is applied."
+                  : attendanceRateChange === null
+                  ? insights.previousAttendanceRecordCount === 0
+                    ? "No previous-period data to compare."
+                    : "No recent data to compare."
+                  : `${attendanceRateChange > 0 ? "+" : ""}${attendanceRateChange} percentage points vs previous 30 days (${insights.previousAttendanceRate}%).`}
               </p>
             </article>
             {membership.role !== "read_only" && <article className="app-panel min-h-40 p-4">

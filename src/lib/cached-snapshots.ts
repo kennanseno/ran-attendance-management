@@ -7,6 +7,7 @@ type DashboardSummary = {
   memberCount: number;
   cwCount: number;
   twCount: number;
+  totalSalaryPaid: number;
   totalSalaryPayable: number;
   recentSessions: Array<{
     id: string;
@@ -21,6 +22,10 @@ type DashboardInsights = {
   attendanceRecordCount: number;
   attendedRecordCount: number;
   attendanceRate: number | null;
+  attendanceTrendAvailable: boolean;
+  previousAttendanceRecordCount: number | null;
+  previousAttendedRecordCount: number | null;
+  previousAttendanceRate: number | null;
   topSalaryPayable: Array<{
     id: string;
     display_name: string;
@@ -48,9 +53,14 @@ function parseDashboardSummary(value: unknown): DashboardSummary {
   }
 
   const summary = value as Record<string, unknown>;
-  const countFields = ["memberCount", "cwCount", "twCount", "totalSalaryPayable"] as const;
+  const countFields = ["memberCount", "cwCount", "twCount"] as const;
   for (const field of countFields) {
     if (typeof summary[field] !== "number" || !Number.isFinite(summary[field])) {
+      throw new Error(`Dashboard summary returned an invalid ${field}.`);
+    }
+  }
+  for (const field of ["totalSalaryPaid", "totalSalaryPayable"] as const) {
+    if (typeof summary[field] !== "number" || !Number.isFinite(summary[field]) || summary[field] < 0) {
       throw new Error(`Dashboard summary returned an invalid ${field}.`);
     }
   }
@@ -87,6 +97,7 @@ function parseDashboardSummary(value: unknown): DashboardSummary {
     memberCount: summary.memberCount as number,
     cwCount: summary.cwCount as number,
     twCount: summary.twCount as number,
+    totalSalaryPaid: summary.totalSalaryPaid as number,
     totalSalaryPayable: summary.totalSalaryPayable as number,
     recentSessions,
   };
@@ -117,6 +128,30 @@ function parseDashboardInsights(value: unknown): DashboardInsights {
     || insights.mostPresentMembers.length > 5
   ) {
     throw new Error("Dashboard insights returned invalid attendance or salary data.");
+  }
+
+  const trendFields = [
+    insights.previousAttendanceRecordCount,
+    insights.previousAttendedRecordCount,
+    insights.previousAttendanceRate,
+  ];
+  const attendanceTrendAvailable = trendFields.some((field) => field !== undefined);
+  if (attendanceTrendAvailable && (
+    typeof insights.previousAttendanceRecordCount !== "number"
+    || !Number.isInteger(insights.previousAttendanceRecordCount)
+    || insights.previousAttendanceRecordCount < 0
+    || typeof insights.previousAttendedRecordCount !== "number"
+    || !Number.isInteger(insights.previousAttendedRecordCount)
+    || insights.previousAttendedRecordCount < 0
+    || insights.previousAttendedRecordCount > insights.previousAttendanceRecordCount
+    || (insights.previousAttendanceRecordCount === 0 && insights.previousAttendanceRate !== null)
+    || (insights.previousAttendanceRecordCount > 0
+      && (typeof insights.previousAttendanceRate !== "number"
+        || !Number.isFinite(insights.previousAttendanceRate)
+        || insights.previousAttendanceRate < 0
+        || insights.previousAttendanceRate > 100))
+  )) {
+    throw new Error("Dashboard insights returned invalid previous-period attendance data.");
   }
 
   const topSalaryPayable = insights.topSalaryPayable.map((value): DashboardInsights["topSalaryPayable"][number] => {
@@ -168,6 +203,10 @@ function parseDashboardInsights(value: unknown): DashboardInsights {
     attendanceRecordCount: insights.attendanceRecordCount,
     attendedRecordCount: insights.attendedRecordCount,
     attendanceRate: insights.attendanceRate as number | null,
+    attendanceTrendAvailable,
+    previousAttendanceRecordCount: attendanceTrendAvailable ? insights.previousAttendanceRecordCount as number : null,
+    previousAttendedRecordCount: attendanceTrendAvailable ? insights.previousAttendedRecordCount as number : null,
+    previousAttendanceRate: attendanceTrendAvailable ? insights.previousAttendanceRate as number | null : null,
     topSalaryPayable,
     mostPresentMembers,
   };
